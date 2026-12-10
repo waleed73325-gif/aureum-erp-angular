@@ -1,0 +1,684 @@
+<div class="erp-page">
+  <div class="page-header no-print">
+    <div class="page-title-group">
+      <h1>المبيعات والفواتير الضريبية</h1>
+      <p>إصدار فواتير المبيعات المترابطة تلقائياً مع المخزون وحسابات العملاء والخزينة</p>
+    </div>
+
+    <div class="page-actions">
+      @if (perms.can('invoices.create')) {
+        <button type="button" class="btn btn-gold" (click)="openCreateDialog()">
+          + إصدار فاتورة مبيعات جديدة
+        </button>
+      } @else {
+        <span class="badge badge-gold">وضع المتابعة المحاسبية وتحصيل الدفعات</span>
+      }
+    </div>
+  </div>
+
+  <!-- KPI Summary -->
+  <div class="stats-grid no-print">
+    <div class="stat-card">
+      <div class="stat-info">
+        <span class="stat-label">إجمالي قيمة الفواتير</span>
+        <strong class="stat-value"
+          >{{ store.totalSalesRevenue() | number: '1.0-2' }} {{ store.currency() }}</strong
+        >
+        <span class="stat-sub">{{ store.invoices().length }} فاتورة مصدرة</span>
+      </div>
+      <div class="stat-icon">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="stat-card stat-emerald">
+      <div class="stat-info">
+        <span class="stat-label">المبالغ المحصلة فعلياً</span>
+        <strong class="stat-value"
+          >{{ totalCollected() | number: '1.0-2' }} {{ store.currency() }}</strong
+        >
+        <span class="stat-sub">مقيدة في سندات الخزينة</span>
+      </div>
+      <div class="stat-icon icon-emerald">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="stat-card stat-ruby">
+      <div class="stat-info">
+        <span class="stat-label">المبالغ المتبقية للتحصيل</span>
+        <strong class="stat-value"
+          >{{ totalOutstanding() | number: '1.0-2' }} {{ store.currency() }}</strong
+        >
+        <span class="stat-sub">{{ store.pendingInvoices().length }} فواتير معلقة أو جزئية</span>
+      </div>
+      <div class="stat-icon icon-ruby">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Table Card -->
+  <div class="surface-card no-print">
+    <div class="card-toolbar">
+      <div class="toolbar-filters">
+        <div class="search-box">
+          <span class="search-icon">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          </span>
+          <input
+            type="search"
+            placeholder="ابحث برقم الفاتورة أو اسم العميل..."
+            [value]="searchText()"
+            (input)="searchText.set($any($event.target).value); currentPage.set(1)"
+          />
+        </div>
+
+        <select
+          class="filter-select"
+          [value]="statusFilter()"
+          (change)="statusFilter.set($any($event.target).value); currentPage.set(1)"
+        >
+          <option value="ALL">جميع حالات السداد</option>
+          <option value="Paid">مدفوعة بالكامل</option>
+          <option value="Partial">مدفوعة جزئياً</option>
+          <option value="Pending">بانتظار السداد</option>
+        </select>
+      </div>
+
+      <span class="badge badge-gold">عدد الفواتير: {{ filteredInvoices().length }}</span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="erp-table">
+        <thead>
+          <tr>
+            <th>رقم الفاتورة</th>
+            <th>العميل</th>
+            <th>التاريخ / الاستحقاق</th>
+            <th>الأصناف</th>
+            <th>الإجمالي بالضريبة</th>
+            <th>المدفوع / المتبقي</th>
+            <th>الحالة</th>
+            <th>الإجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (inv of paginatedInvoices(); track inv.id) {
+            <tr>
+              <td>
+                <span class="cell-code">{{ inv.invoiceNumber }}</span>
+              </td>
+              <td class="cell-primary">{{ inv.customerName }}</td>
+              <td>
+                <span>{{ inv.date }}</span>
+                <span class="cell-sub">استحقاق: {{ inv.dueDate }}</span>
+              </td>
+              <td>{{ inv.items.length || 1 }} بند</td>
+              <td class="cell-money">
+                {{ inv.totalAmount | number: '1.0-2' }} {{ store.currency() }}
+              </td>
+              <td>
+                <span class="cell-money" style="color: var(--success-text)">
+                  {{ inv.paidAmount | number: '1.0-2' }}
+                </span>
+                @if (inv.totalAmount - inv.paidAmount > 0) {
+                  <span class="cell-sub" style="color: var(--danger-text)">
+                    متبقي: {{ inv.totalAmount - inv.paidAmount | number: '1.0-2' }}
+                  </span>
+                }
+              </td>
+              <td>
+                @switch (inv.status) {
+                  @case ('Paid') {
+                    <span class="badge badge-success">مدفوعة</span>
+                  }
+                  @case ('Partial') {
+                    <span class="badge badge-warning">جزئية</span>
+                  }
+                  @case ('Pending') {
+                    <span class="badge badge-danger">معلقة</span>
+                  }
+                  @default {
+                    <span class="badge badge-neutral">ملغاة</span>
+                  }
+                }
+              </td>
+              <td>
+                <div class="row-actions">
+                  <button
+                    type="button"
+                    class="btn-icon"
+                    title="معاينة وطباعة الفاتورة"
+                    (click)="openPreview(inv)"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <polyline points="6 9 6 2 18 2 18 9" />
+                      <path
+                        d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"
+                      />
+                      <rect x="6" y="14" width="12" height="8" />
+                    </svg>
+                  </button>
+
+                  @if (inv.status !== 'Paid' && perms.can('invoices.collect')) {
+                    <button
+                      type="button"
+                      class="btn-icon btn-icon-emerald"
+                      title="تسجيل دفعة سداد"
+                      (click)="openPaymentDialog(inv)"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <line x1="12" y1="1" x2="12" y2="23" />
+                        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                      </svg>
+                    </button>
+                  }
+
+                  @if (perms.can('invoices.delete')) {
+                    <button
+                      type="button"
+                      class="btn-icon btn-icon-danger"
+                      title="حذف الفاتورة"
+                      (click)="confirmDelete(inv)"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <polyline points="3 6 5 6 21 6" />
+                        <path
+                          d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
+                        />
+                      </svg>
+                    </button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8">
+                <div class="empty-state">
+                  <h3>لا توجد فواتير مطابقة</h3>
+                  <p>ابدأ بإصدار أول فاتورة مبيعات ضريبية عبر الزر أعلاه.</p>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <app-pagination
+      [currentPage]="currentPage()"
+      [totalItems]="filteredInvoices().length"
+      [pageSize]="pageSize"
+      (pageChange)="currentPage.set($event)"
+    />
+  </div>
+</div>
+
+<!-- ==================== 1. Create Multi-Item Sales Invoice ShowDialog ==================== -->
+<app-modal
+  [isOpen]="createModalOpen()"
+  title="إصدار فاتورة مبيعات ضريبية جديدة"
+  subtitle="تُخصم الكميات تلقائياً من المخزون ويُقيّد السداد في الخزينة"
+  size="xl"
+  (closed)="createModalOpen.set(false)"
+>
+  <div class="form-grid-3" style="margin-bottom: 18px">
+    <div class="form-group">
+      <label>رقم الفاتورة</label>
+      <input
+        type="text"
+        class="form-control"
+        [ngModel]="draftNumber()"
+        (ngModelChange)="draftNumber.set($event)"
+      />
+    </div>
+
+    <div class="form-group">
+      <label>العميل <span class="req">*</span></label>
+      <select
+        class="form-control"
+        [ngModel]="draftCustomerId()"
+        (ngModelChange)="draftCustomerId.set($event)"
+      >
+        @for (c of store.customers(); track c.id) {
+          <option [value]="c.id">{{ c.name }} — {{ c.company }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>وسيلة الدفع المعتمدة</label>
+      <select
+        class="form-control"
+        [ngModel]="draftPaymentMethod()"
+        (ngModelChange)="draftPaymentMethod.set($event)"
+      >
+        <option value="تحويل بنكي">تحويل بنكي</option>
+        <option value="نقداً">نقداً</option>
+        <option value="بطاقة / شبكة">بطاقة / شبكة</option>
+        <option value="شيك">شيك</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>تاريخ الإصدار</label>
+      <input
+        type="date"
+        class="form-control"
+        [ngModel]="draftDate()"
+        (ngModelChange)="draftDate.set($event)"
+      />
+    </div>
+
+    <div class="form-group">
+      <label>تاريخ الاستحقاق</label>
+      <input
+        type="date"
+        class="form-control"
+        [ngModel]="draftDueDate()"
+        (ngModelChange)="draftDueDate.set($event)"
+      />
+    </div>
+
+    <div class="form-group">
+      <label>ملاحظات الفاتورة</label>
+      <input
+        type="text"
+        class="form-control"
+        placeholder="شروط التسليم أو ملاحظة..."
+        [ngModel]="draftNotes()"
+        (ngModelChange)="draftNotes.set($event)"
+      />
+    </div>
+  </div>
+
+  <div class="section-divider">
+    <span>بنود وأصناف الفاتورة ({{ draftItems().length }})</span>
+    <button type="button" class="btn btn-obsidian btn-sm" (click)="addDraftLine()">
+      + إضافة بند جديد
+    </button>
+  </div>
+
+  <div class="table-responsive" style="margin-bottom: 18px">
+    <table class="erp-table">
+      <thead>
+        <tr>
+          <th style="min-width: 240px">الصنف المخزني</th>
+          <th style="width: 110px">الكمية</th>
+          <th style="width: 140px">سعر الوحدة</th>
+          <th style="width: 140px">الإجمالي</th>
+          <th style="width: 60px">حذف</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (line of draftItems(); track $index) {
+          <tr>
+            <td>
+              <select
+                class="form-control"
+                [ngModel]="line.productId"
+                (ngModelChange)="onProductSelect($index, $event)"
+              >
+                @for (p of store.products(); track p.id) {
+                  <option [value]="p.id">{{ p.name }} (متوفر: {{ p.stock }})</option>
+                }
+              </select>
+            </td>
+            <td>
+              <input
+                type="number"
+                class="form-control"
+                min="1"
+                [ngModel]="line.quantity"
+                (ngModelChange)="onLineQtyOrPriceChange($index, $event, line.unitPrice)"
+              />
+            </td>
+            <td>
+              <input
+                type="number"
+                class="form-control"
+                min="0"
+                [ngModel]="line.unitPrice"
+                (ngModelChange)="onLineQtyOrPriceChange($index, line.quantity, $event)"
+              />
+            </td>
+            <td class="cell-money">{{ line.total | number: '1.0-2' }} {{ store.currency() }}</td>
+            <td>
+              <button
+                type="button"
+                class="btn-icon btn-icon-danger"
+                [disabled]="draftItems().length <= 1"
+                (click)="removeDraftLine($index)"
+              >
+                ×
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="invoice-summary-grid">
+    <div class="payment-controls-card">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>قيمة الخصم ({{ store.currency() }})</label>
+          <input
+            type="number"
+            class="form-control"
+            min="0"
+            [ngModel]="draftDiscount()"
+            (ngModelChange)="draftDiscount.set($event)"
+          />
+        </div>
+        <div class="form-group">
+          <label>
+            المبلغ المدفوع الآن ({{ store.currency() }})
+            <button type="button" class="link-btn" (click)="fillFullPaid()">سداد كامل</button>
+          </label>
+          <input
+            type="number"
+            class="form-control"
+            min="0"
+            [ngModel]="draftPaidAmount()"
+            (ngModelChange)="draftPaidAmount.set($event)"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="totals-box">
+      <div class="tot-row">
+        <span>المجموع الفرعي:</span>
+        <strong>{{ draftSubtotal() | number: '1.0-2' }} {{ store.currency() }}</strong>
+      </div>
+      <div class="tot-row">
+        <span>الخصم الممنوح:</span>
+        <strong>- {{ draftDiscount() | number: '1.0-2' }} {{ store.currency() }}</strong>
+      </div>
+      <div class="tot-row">
+        <span>ضريبة القيمة المضافة ({{ store.settings().vatRate }}%):</span>
+        <strong>{{ draftTaxAmount() | number: '1.0-2' }} {{ store.currency() }}</strong>
+      </div>
+      <div class="tot-row tot-grand">
+        <span>الإجمالي المستحق:</span>
+        <strong>{{ draftGrandTotal() | number: '1.0-2' }} {{ store.currency() }}</strong>
+      </div>
+    </div>
+  </div>
+
+  <div modal-footer>
+    <button type="button" class="btn btn-outline" (click)="createModalOpen.set(false)">
+      إلغاء
+    </button>
+    <button type="button" class="btn btn-gold" (click)="submitInvoice()">
+      اعتماد وإصدار الفاتورة
+    </button>
+  </div>
+</app-modal>
+
+<!-- ==================== 2. Printable Official Tax Invoice ShowDialog ==================== -->
+<app-modal
+  [isOpen]="previewModalOpen()"
+  title="معاينة الفاتورة الضريبية الرسمية"
+  [subtitle]="selectedInvoice()?.invoiceNumber || ''"
+  size="lg"
+  (closed)="previewModalOpen.set(false)"
+>
+  @if (selectedInvoice(); as inv) {
+    <div class="printable-invoice">
+      <div class="inv-head">
+        <div>
+          <h2>{{ store.settings().companyName }}</h2>
+          <p>{{ store.settings().companyTagline }}</p>
+          <small
+            >الرقم الضريبي: {{ store.settings().taxNumber }} | س.ت:
+            {{ store.settings().crNumber }}</small
+          >
+          <small style="display: block"
+            >{{ store.settings().address }} — هاتف: {{ store.settings().phone }}</small
+          >
+        </div>
+        <div class="inv-meta-badge">
+          <span class="inv-label">فاتورة ضريبية</span>
+          <strong>{{ inv.invoiceNumber }}</strong>
+          <small>التاريخ: {{ inv.date }}</small>
+        </div>
+      </div>
+
+      <div class="inv-parties">
+        <div>
+          <span>فاتورة إلى العميل:</span>
+          <strong>{{ inv.customerName }}</strong>
+        </div>
+        <div>
+          <span>تاريخ الاستحقاق:</span>
+          <strong>{{ inv.dueDate }}</strong>
+        </div>
+        <div>
+          <span>حالة الفاتورة:</span>
+          <strong>{{
+            inv.status === 'Paid'
+              ? 'مدفوعة بالكامل'
+              : inv.status === 'Partial'
+                ? 'مدفوعة جزئياً'
+                : 'مستحقة السداد'
+          }}</strong>
+        </div>
+      </div>
+
+      <table class="erp-table" style="border: 1px solid var(--border-color); margin-bottom: 16px">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>البيان / الصنف</th>
+            <th>الكمية</th>
+            <th>سعر الوحدة</th>
+            <th>الإجمالي</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of inv.items; track $index) {
+            <tr>
+              <td>{{ $index + 1 }}</td>
+              <td>
+                <strong>{{ item.productName }}</strong>
+                <span class="cell-sub">{{ item.sku }}</span>
+              </td>
+              <td>{{ item.quantity }}</td>
+              <td>{{ item.unitPrice | number: '1.0-2' }} {{ store.currency() }}</td>
+              <td class="cell-money">{{ item.total | number: '1.0-2' }} {{ store.currency() }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+
+      <div class="inv-footer-totals">
+        <div class="inv-notes">
+          <strong>ملاحظات وشروط:</strong>
+          <p>{{ inv.notes || 'شكراً لتعاملكم مع ' + store.settings().companyName }}</p>
+        </div>
+
+        <div class="totals-box">
+          <div class="tot-row">
+            <span>المجموع قبل الضريبة:</span>
+            <strong>{{ inv.subtotal | number: '1.0-2' }} {{ store.currency() }}</strong>
+          </div>
+          @if (inv.discount > 0) {
+            <div class="tot-row">
+              <span>الخصم:</span>
+              <strong>- {{ inv.discount | number: '1.0-2' }} {{ store.currency() }}</strong>
+            </div>
+          }
+          <div class="tot-row">
+            <span>الضريبة ({{ inv.taxRate }}%):</span>
+            <strong>{{ inv.taxAmount | number: '1.0-2' }} {{ store.currency() }}</strong>
+          </div>
+          <div class="tot-row tot-grand">
+            <span>الإجمالي النهائي:</span>
+            <strong>{{ inv.totalAmount | number: '1.0-2' }} {{ store.currency() }}</strong>
+          </div>
+          <div class="tot-row">
+            <span>المدفوع:</span>
+            <strong style="color: var(--success-text)"
+              >{{ inv.paidAmount | number: '1.0-2' }} {{ store.currency() }}</strong
+            >
+          </div>
+          <div class="tot-row">
+            <span>المتبقي:</span>
+            <strong style="color: var(--danger-text)"
+              >{{ inv.totalAmount - inv.paidAmount | number: '1.0-2' }}
+              {{ store.currency() }}</strong
+            >
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <div modal-footer>
+    <button type="button" class="btn btn-outline" (click)="previewModalOpen.set(false)">
+      إغلاق
+    </button>
+    <button type="button" class="btn btn-gold" (click)="printCurrentInvoice()">
+      طباعة الفاتورة
+    </button>
+  </div>
+</app-modal>
+
+<!-- ==================== 3. Record Invoice Payment ShowDialog ==================== -->
+<app-modal
+  [isOpen]="paymentModalOpen()"
+  title="تحصيل دفعة على الفاتورة"
+  [subtitle]="
+    (selectedInvoice()?.invoiceNumber || '') + ' — ' + (selectedInvoice()?.customerName || '')
+  "
+  size="sm"
+  (closed)="paymentModalOpen.set(false)"
+>
+  @if (selectedInvoice(); as inv) {
+    <div
+      style="
+        background: var(--gold-50);
+        border: 1px solid var(--gold-200);
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-bottom: 16px;
+        display: flex;
+        justify-content: space-between;
+      "
+    >
+      <span>المبلغ المتبقي للسداد:</span>
+      <strong style="color: var(--danger-text)"
+        >{{ inv.totalAmount - inv.paidAmount | number: '1.0-2' }} {{ store.currency() }}</strong
+      >
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <div class="form-group">
+        <label>المبلغ المحصّل الآن ({{ store.currency() }})</label>
+        <input
+          type="number"
+          class="form-control"
+          min="1"
+          [max]="inv.totalAmount - inv.paidAmount"
+          [ngModel]="payAmount()"
+          (ngModelChange)="payAmount.set($event)"
+        />
+      </div>
+
+      <div class="form-group">
+        <label>وسيلة التحصيل</label>
+        <select
+          class="form-control"
+          [ngModel]="payMethod()"
+          (ngModelChange)="payMethod.set($event)"
+        >
+          <option value="تحويل بنكي">تحويل بنكي</option>
+          <option value="نقداً">نقداً</option>
+          <option value="بطاقة / شبكة">بطاقة / شبكة</option>
+          <option value="شيك">شيك</option>
+        </select>
+      </div>
+    </div>
+  }
+
+  <div modal-footer>
+    <button type="button" class="btn btn-outline" (click)="paymentModalOpen.set(false)">
+      إلغاء
+    </button>
+    <button type="button" class="btn btn-gold" (click)="confirmRecordPayment()">
+      اعتماد التحصيل
+    </button>
+  </div>
+</app-modal>

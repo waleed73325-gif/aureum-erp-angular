@@ -1,12 +1,17 @@
 {
-  "name": "mini-erp",
-  "version": "0.0.0",
+  "name": "aureum-mini-erp",
+  "version": "1.0.0",
+  "description": "نظام تخطيط وإدارة موارد المؤسسات المتكامل (Aureum Mini-ERP) مبني بمعمارية Angular 21 و Signals ونظام صلاحيات RBAC",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
+    "api": "json-server db.json --port 3000",
+    "db:reset": "node -e \"require('node:fs').copyFileSync('db.seed.json', 'db.json')\"",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "test:ci": "ng test --watch=false",
+    "format": "prettier --write \"src/**/*.{ts,html,scss}\" README.md"
   },
   "private": true,
   "packageManager": "npm@11.6.0",
@@ -17,6 +22,7 @@
     "@angular/forms": "^21.2.0",
     "@angular/platform-browser": "^21.2.0",
     "@angular/router": "^21.2.0",
+    "json-server": "^1.0.0-beta.15",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

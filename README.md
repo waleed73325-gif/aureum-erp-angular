@@ -1,59 +1,100 @@
-# MiniErp
+# أوريوم ERP — نظام تخطيط وإدارة موارد المؤسسات المتكامل (Aureum Mini-ERP)
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.29.
+![Angular](https://img.shields.io/badge/Angular-21.2-dd0031?logo=angular&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
+![Architecture](https://img.shields.io/badge/Architecture-Standalone%20%2B%20Signals%20%2B%20OnPush-b8860b)
+![RBAC](https://img.shields.io/badge/Security-RBAC%204%20Roles-121720)
 
-## Development server
+نظام **ERP مؤسسي متكامل** باللغة العربية (`RTL`) مبني بأحدث معمارية **Angular 21**، يجمع بين **10 وحدات إدارية ومحاسبية ومخزنية مترابطة تلقائياً**، ونظام **فصل مهام وصلاحيات دقيق (`RBAC`)**، ونظام **نوافذ حوارية منبثقة في منتصف الشاشة (`ShowDialog / Modal Engine`)** بدون مكتبات خارجية ثقيلة، بهوية بصرية فاخرة تجمع **الذهبي الداكن والأوبسيديان**.
 
-To start a local development server, run:
+---
 
-```bash
-ng serve
+## أبرز المميزات الهندسية والوظيفية
+
+- **معمارية Angular 21 الحديثة**: اعتماد كامل على `Standalone Components`، و`Angular Signals` (`signal`, `computed`, `effect`)، واستراتيجية `ChangeDetectionStrategy.OnPush`، والتحميل الكسول `Lazy Loading` لكل وحدة.
+- **ترابط محاسبي ومخزني آلي**:
+  - إصدار **فاتورة مبيعات** يخصم الكميات تلقائياً من المستودع، ويحدّث ذمة العميل، ويُنشئ سند قبض آلياً في الخزينة.
+  - اعتماد **أمر شراء مستلم** يغذّي كميات المخزون، ويحدّث رصيد المورد، ويُنشئ سند صرف آلياً في الخزينة.
+  - اعتماد **صرف راتب موظف** يقيد العملية مباشرة في سجل مصروفات الخزينة.
+- **نظام نوافذ منبثقة مخصص (`ShowDialog`)**: نوافذ نماذج ومعاينة طباعية (`<app-modal>`)، ونوافذ تأكيد وتنبيه (`<app-confirm-dialog>`)، وإشعارات فورية (`<app-toast-container>`).
+- **نظام صلاحيات وفصل مهام (`RBAC`) على 3 مستويات**: القائمة الجانبية، حارس المسارات (`moduleRoleGuard`)، وحماية الأزرار وإخفاء حقول التكلفة الحساسة داخل الصفحات.
+
+---
+
+## وحدات النظام العشر
+
+| القسم                     | المسار       | الوظائف الرئيسية                                                                             |
+| :------------------------ | :----------- | :------------------------------------------------------------------------------------------- |
+| **لوحة التحكم**           | `/dashboard` | مؤشرات الأداء المخصصة لكل دور، الرسوم المقارنة، كفاءة التحصيل، وإجراءات سريعة عبر ShowDialog |
+| **إدارة العملاء**         | `/customers` | سجل العملاء، الذمم المدينة، الإضافة والتعديل، وكشف فواتير العميل عبر ShowDialog              |
+| **فواتير المبيعات**       | `/invoices`  | فواتير ضريبية متعددة البنود، حساب الخصم والضريبة، تحصيل الدفعات، وطباعة الفاتورة الرسمية     |
+| **المنتجات والمخزون**     | `/inventory` | إدارة الأصناف `SKU`، التكلفة وسعر البيع، حد الطلب، تسوية الجرد السريعة، وإدارة التصنيفات     |
+| **إدارة الموردين**        | `/suppliers` | بيانات الموردين، أرصدة الذمم الدائنة، وكشف أوامر التوريد المرتبطة بكل مورد                   |
+| **أوامر الشراء**          | `/purchases` | فواتير المشتريات واستلام البضائع وتغذية المستودع التلقائية                                   |
+| **الخزينة والمصروفات**    | `/finance`   | سندات القبض والصرف والمصروفات التشغيلية وصافي السيولة وطباعة السندات                         |
+| **الموظفون والرواتب**     | `/employees` | سجل الموارد البشرية، الأقسام، مسير الرواتب، وصرف الرواتب المباشر من الخزينة                  |
+| **التقارير التحليلية**    | `/reports`   | تقارير التدفقات المالية، مبيعات العملاء، وتقييم الجرد مع التصدير `CSV / Excel` والطباعة      |
+| **الإعدادات والمستخدمون** | `/settings`  | الهوية التجارية والضريبية والعملة، وإدارة حسابات المستخدمين وأدوارهم                         |
+
+---
+
+## مصفوفة الصلاحيات والأدوار الجاهزة للتجربة (`RBAC`)
+
+جميع الحسابات التجريبية تعمل بكلمة المرور الموحدة: `123456`
+
+| اسم المستخدم | الدور الوظيفي    | نطاق الصلاحيات                                                                                      |
+| :----------- | :--------------- | :-------------------------------------------------------------------------------------------------- |
+| `admin`      | **مدير النظام**  | صلاحية شاملة على كافة الوحدات، الإعدادات، المستخدمين، والحذف النهائي                                |
+| `accountant` | **محاسب مالي**   | الخزينة والسندات، تحصيل الفواتير، صرف الرواتب، التقارير المالية، ومراجعة العملاء والمخزون (عرض فقط) |
+| `sales`      | **مسؤول مبيعات** | إدارة العملاء، إصدار وطباعة الفواتير، استعلام المخزون (**مع إخفاء سعر التكلفة**)، وتقارير المبيعات  |
+| `warehouse`  | **أمين مخزن**    | إدارة الأصناف والتصنيفات وتسوية الجرد، إدارة الموردين، وأوامر الشراء واستلام التوريدات              |
+
+---
+
+## هيكلة ملفات المشروع (Clean Architecture)
+
+```text
+src/
+├── environments/               # إعدادات البيئة وعنوان الـ API الموحد
+├── styles.scss                 # نظام التصميم الموحد (الذهبي الداكن والأوبسيديان)
+└── app/
+    ├── core/                   # الطبقة المركزية (Guards, Interceptors, Models, Auth, Permission, ErpStore)
+    ├── layout/                 # الهيكل العام (MainLayout, Collapsible RTL Sidebar, Topbar & Smart Alerts)
+    ├── shared/                 # المكونات والخدمات المشتركة (ModalDialog, ConfirmDialog, Toast, Pagination)
+    └── features/               # وحدات النظام العشر المحمّلة بـ Lazy Loading
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+---
 
-## Code scaffolding
+## متطلبات وطريقة التشغيل المحلي
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+1. **تثبيت الحزم:**
 
-```bash
-ng generate component component-name
-```
+   ```bash
+   npm install
+   ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+2. **تشغيل خادم البيانات المحلي (`JSON Server`) على المنفذ `3000`:**
 
-```bash
-ng generate --help
-```
+   ```bash
+   npm run api
+   ```
 
-## Building
+3. **تشغيل تطبيق Angular على المنفذ `4200` (في نافذة أوامر ثانية):**
 
-To build the project run:
+   ```bash
+   npm start
+   ```
 
-```bash
-ng build
-```
+   ثم افتح المتصفح على الرابط: `http://localhost:4200`
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+---
 
-## Running unit tests
+## أوامر الصيانة والاختبار
 
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+| الأمر              | الوظيفة                                                                         |
+| :----------------- | :------------------------------------------------------------------------------ |
+| `npm run db:reset` | إعادة ضبط `db.json` إلى البيانات المرجعية النظيفة من `db.seed.json` بعد التجارب |
+| `npm run build`    | فحص وبناء النسخة الإنتاجية المحسّنة داخل `dist/`                                |
+| `npm run test:ci`  | تشغيل الاختبارات الآلية وفحص مصفوفة الصلاحيات (`Vitest`)                        |
+| `npm run format`   | تنسيق كافة ملفات الكود والقوالب تلقائياً بواسطة `Prettier`                      |

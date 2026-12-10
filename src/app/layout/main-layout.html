@@ -1,0 +1,681 @@
+<div class="erp-shell" [class.sidebar-collapsed]="sidebarCollapsed()">
+  @if (mobileMenuOpen()) {
+    <div class="mobile-overlay no-print" (click)="closeMobileMenu()"></div>
+  }
+
+  <!-- ==================== Role-Aware Executive Obsidian & Dark Gold Sidebar ==================== -->
+  <aside class="sidebar no-print" [class.mobile-open]="mobileMenuOpen()">
+    <div class="sidebar-brand">
+      <div class="brand-emblem">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.1"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+          <polyline points="2 17 12 22 22 17"></polyline>
+          <polyline points="2 12 12 17 22 12"></polyline>
+        </svg>
+      </div>
+      @if (!sidebarCollapsed()) {
+        <div class="brand-text">
+          <strong>أوريوم <span>ERP</span></strong>
+          <small>{{ store.settings().companyName }}</small>
+        </div>
+      }
+    </div>
+
+    <nav class="sidebar-nav">
+      <!-- 1. الرئيسية -->
+      <div class="nav-section">
+        @if (!sidebarCollapsed()) {
+          <span class="nav-section-label">الرئيسية</span>
+        }
+        <a
+          routerLink="/dashboard"
+          routerLinkActive="active"
+          class="nav-item"
+          (click)="closeMobileMenu()"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="19"
+            height="19"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="3" y="3" width="7" height="9"></rect>
+            <rect x="14" y="3" width="7" height="5"></rect>
+            <rect x="14" y="12" width="7" height="9"></rect>
+            <rect x="3" y="16" width="7" height="5"></rect>
+          </svg>
+          @if (!sidebarCollapsed()) {
+            <span>لوحة التحكم</span>
+          }
+        </a>
+      </div>
+
+      <!-- 2. المبيعات والعملاء (تظهر لمدير النظام، مسؤول المبيعات، والمحاسب المالي فقط) -->
+      @if (perms.canAccessModule('customers') || perms.canAccessModule('invoices')) {
+        <div class="nav-section">
+          @if (!sidebarCollapsed()) {
+            <span class="nav-section-label">المبيعات والعملاء</span>
+          }
+
+          @if (perms.canAccessModule('customers')) {
+            <a
+              routerLink="/customers"
+              routerLinkActive="active"
+              class="nav-item"
+              (click)="closeMobileMenu()"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              @if (!sidebarCollapsed()) {
+                <span>إدارة العملاء</span>
+              }
+            </a>
+          }
+
+          @if (perms.canAccessModule('invoices')) {
+            <a
+              routerLink="/invoices"
+              routerLinkActive="active"
+              class="nav-item"
+              (click)="closeMobileMenu()"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+              </svg>
+              @if (!sidebarCollapsed()) {
+                <span>فواتير المبيعات</span>
+                @if (store.pendingInvoices().length > 0) {
+                  <span class="nav-pill">{{ store.pendingInvoices().length }}</span>
+                }
+              }
+            </a>
+          }
+        </div>
+      }
+
+      <!-- 3. المخزون والمشتريات -->
+      <div class="nav-section">
+        @if (!sidebarCollapsed()) {
+          <span class="nav-section-label">
+            {{ perms.canAccessModule('purchases') ? 'المخزون والمشتريات' : 'الاستعلام المخزني' }}
+          </span>
+        }
+
+        @if (perms.canAccessModule('inventory')) {
+          <a
+            routerLink="/inventory"
+            routerLinkActive="active"
+            class="nav-item"
+            (click)="closeMobileMenu()"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
+              ></path>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+              <line x1="12" y1="22.08" x2="12" y2="12"></line>
+            </svg>
+            @if (!sidebarCollapsed()) {
+              <span>{{
+                perms.can('inventory.write') ? 'المنتجات والمخزون' : 'المنتجات والأسعار'
+              }}</span>
+              @if (store.lowStockProducts().length > 0) {
+                <span class="nav-pill nav-pill-danger">{{ store.lowStockProducts().length }}</span>
+              }
+            }
+          </a>
+        }
+
+        @if (perms.canAccessModule('suppliers')) {
+          <a
+            routerLink="/suppliers"
+            routerLinkActive="active"
+            class="nav-item"
+            (click)="closeMobileMenu()"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="1" y="3" width="15" height="13"></rect>
+              <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
+              <circle cx="5.5" cy="18.5" r="2.5"></circle>
+              <circle cx="18.5" cy="18.5" r="2.5"></circle>
+            </svg>
+            @if (!sidebarCollapsed()) {
+              <span>إدارة الموردين</span>
+            }
+          </a>
+        }
+
+        @if (perms.canAccessModule('purchases')) {
+          <a
+            routerLink="/purchases"
+            routerLinkActive="active"
+            class="nav-item"
+            (click)="closeMobileMenu()"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="9" cy="21" r="1"></circle>
+              <circle cx="20" cy="21" r="1"></circle>
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+            </svg>
+            @if (!sidebarCollapsed()) {
+              <span>أوامر وفواتير الشراء</span>
+            }
+          </a>
+        }
+      </div>
+
+      <!-- 4. المالية والموارد البشرية (تظهر لمدير النظام والمحاسب المالي فقط) -->
+      @if (perms.canAccessModule('finance') || perms.canAccessModule('employees')) {
+        <div class="nav-section">
+          @if (!sidebarCollapsed()) {
+            <span class="nav-section-label">المالية والموارد البشرية</span>
+          }
+
+          @if (perms.canAccessModule('finance')) {
+            <a
+              routerLink="/finance"
+              routerLinkActive="active"
+              class="nav-item"
+              (click)="closeMobileMenu()"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                <line x1="2" y1="10" x2="22" y2="10"></line>
+              </svg>
+              @if (!sidebarCollapsed()) {
+                <span>الخزينة والمصروفات</span>
+              }
+            </a>
+          }
+
+          @if (perms.canAccessModule('employees')) {
+            <a
+              routerLink="/employees"
+              routerLinkActive="active"
+              class="nav-item"
+              (click)="closeMobileMenu()"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="8.5" cy="7" r="4"></circle>
+                <polyline points="17 11 19 13 23 9"></polyline>
+              </svg>
+              @if (!sidebarCollapsed()) {
+                <span>الموظفون والرواتب</span>
+              }
+            </a>
+          }
+        </div>
+      }
+
+      <!-- 5. التحليلات والإعدادات -->
+      <div class="nav-section">
+        @if (!sidebarCollapsed()) {
+          <span class="nav-section-label">
+            {{ perms.canAccessModule('settings') ? 'التحليلات والإعدادات' : 'التقارير' }}
+          </span>
+        }
+
+        @if (perms.canAccessModule('reports')) {
+          <a
+            routerLink="/reports"
+            routerLinkActive="active"
+            class="nav-item"
+            (click)="closeMobileMenu()"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <line x1="18" y1="20" x2="18" y2="10"></line>
+              <line x1="12" y1="20" x2="12" y2="4"></line>
+              <line x1="6" y1="20" x2="6" y2="14"></line>
+            </svg>
+            @if (!sidebarCollapsed()) {
+              <span>التقارير التحليلية</span>
+            }
+          </a>
+        }
+
+        @if (perms.canAccessModule('settings')) {
+          <a
+            routerLink="/settings"
+            routerLinkActive="active"
+            class="nav-item"
+            (click)="closeMobileMenu()"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="12" cy="12" r="3"></circle>
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"
+              ></path>
+            </svg>
+            @if (!sidebarCollapsed()) {
+              <span>الإعدادات والمستخدمون</span>
+            }
+          </a>
+        }
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button type="button" class="logout-btn" (click)="confirmLogout()">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+          <polyline points="16 17 21 12 16 7"></polyline>
+          <line x1="21" y1="12" x2="9" y2="12"></line>
+        </svg>
+        @if (!sidebarCollapsed()) {
+          <span>تسجيل الخروج</span>
+        }
+      </button>
+    </div>
+  </aside>
+
+  <!-- ==================== Workspace Area ==================== -->
+  <div class="main-wrapper">
+    <header class="topbar no-print">
+      <div class="topbar-right">
+        <button
+          type="button"
+          class="topbar-icon-btn desktop-only"
+          (click)="toggleSidebar()"
+          title="طي/توسيع القائمة"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="19"
+            height="19"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="topbar-icon-btn mobile-only"
+          (click)="toggleMobileMenu()"
+          title="القائمة"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="19"
+            height="19"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+
+        <div class="date-badge">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span>{{ todayFormatted }}</span>
+        </div>
+      </div>
+
+      <div class="topbar-left">
+        <button
+          type="button"
+          class="topbar-icon-btn"
+          (click)="refreshData()"
+          title="مزامنة البيانات"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="topbar-icon-btn alert-trigger"
+          (click)="alertsModalOpen.set(true)"
+          title="التنبيهات حسب صلاحيتك"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+          @if (totalAlertsCount() > 0) {
+            <span class="alert-dot">{{ totalAlertsCount() }}</span>
+          }
+        </button>
+
+        <button
+          type="button"
+          class="user-profile-chip"
+          (click)="profileModalOpen.set(true)"
+          title="عرض الصلاحيات والملف الشخصي"
+        >
+          <div class="avatar-circle">{{ userInitials() }}</div>
+          <div class="user-meta">
+            <strong>{{ authService.currentUser()?.fullName }}</strong>
+            <small>{{ authService.currentUser()?.role }}</small>
+          </div>
+        </button>
+      </div>
+    </header>
+
+    <main class="page-viewport">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+<!-- ==================== Role-Scoped Smart Alerts ShowDialog ==================== -->
+<app-modal
+  [isOpen]="alertsModalOpen()"
+  title="مركز التنبيهات والمتابعة الذكية"
+  [subtitle]="'التنبيهات المرتبطة بنطاق صلاحيتك: ' + (authService.currentUser()?.role || '')"
+  size="md"
+  (closed)="alertsModalOpen.set(false)"
+>
+  <div class="alerts-dialog-content">
+    @if (perms.canAccessModule('inventory')) {
+      <div class="section-divider">
+        <span>أصناف وصلت لحد إعادة الطلب ({{ store.lowStockProducts().length }})</span>
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          (click)="navigateToFromAlert('/inventory')"
+        >
+          الذهاب للمخزون
+        </button>
+      </div>
+
+      @for (prod of store.lowStockProducts(); track prod.id) {
+        <div class="alert-row alert-row-danger">
+          <div>
+            <strong>{{ prod.name }}</strong>
+            <small>الكود: {{ prod.sku }} | الحد الأدنى: {{ prod.minStock }}</small>
+          </div>
+          <span class="badge badge-danger">المتبقي: {{ prod.stock }} {{ prod.unit }}</span>
+        </div>
+      } @empty {
+        <p class="clean-msg">جميع الأصناف في المخزون فوق الحد الآمن.</p>
+      }
+    }
+
+    @if (perms.canAccessModule('invoices')) {
+      <div class="section-divider" style="margin-top: 16px">
+        <span>فواتير مبيعات بانتظار التحصيل ({{ store.pendingInvoices().length }})</span>
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          (click)="navigateToFromAlert('/invoices')"
+        >
+          الذهاب للفواتير
+        </button>
+      </div>
+
+      @for (inv of store.pendingInvoices(); track inv.id) {
+        <div class="alert-row alert-row-gold">
+          <div>
+            <strong>{{ inv.invoiceNumber }} — {{ inv.customerName }}</strong>
+            <small>تاريخ الاستحقاق: {{ inv.dueDate }}</small>
+          </div>
+          <span class="badge badge-warning">
+            متبقي: {{ inv.totalAmount - inv.paidAmount }} {{ store.currency() }}
+          </span>
+        </div>
+      } @empty {
+        <p class="clean-msg">لا توجد فواتير متأخرة أو معلقة حالياً.</p>
+      }
+    }
+  </div>
+
+  <div modal-footer>
+    <button type="button" class="btn btn-gold" (click)="alertsModalOpen.set(false)">إغلاق</button>
+  </div>
+</app-modal>
+
+<!-- ==================== User Profile & Active Permissions ShowDialog ==================== -->
+<app-modal
+  [isOpen]="profileModalOpen()"
+  title="بطاقة المستخدم والصلاحيات المعتمدة"
+  subtitle="نطاق الوصول المسموح لحسابك وفق سياسة فصل المهام (RBAC)"
+  size="md"
+  (closed)="profileModalOpen.set(false)"
+>
+  @if (authService.currentUser(); as user) {
+    <div class="profile-card-view">
+      <div class="profile-big-avatar">{{ userInitials() }}</div>
+      <h4>{{ user.fullName }}</h4>
+      <span class="badge badge-gold">{{ user.role }}</span>
+
+      <div class="profile-details-list">
+        <div>
+          <span>اسم المستخدم:</span>
+          <strong>{{ user.username }}</strong>
+        </div>
+        <div>
+          <span>البريد الإلكتروني:</span>
+          <strong>{{ user.email }}</strong>
+        </div>
+        <div>
+          <span>رقم الهاتف:</span>
+          <strong>{{ user.phone }}</strong>
+        </div>
+        <div>
+          <span>المنشأة:</span>
+          <strong>{{ store.settings().companyName }}</strong>
+        </div>
+      </div>
+
+      <div
+        style="
+          margin-top: 16px;
+          text-align: right;
+          background: var(--gold-50);
+          border: 1px solid var(--gold-200);
+          border-radius: 12px;
+          padding: 14px 16px;
+        "
+      >
+        <strong
+          style="display: block; font-size: 13px; color: var(--obsidian-900); margin-bottom: 8px"
+        >
+          الصلاحيات المخوّلة لدورك الوظيفي:
+        </strong>
+        @for (cap of perms.roleSummaryList(); track cap) {
+          <div
+            style="
+              font-size: 12.5px;
+              color: var(--text-secondary);
+              padding: 4px 0;
+              display: flex;
+              align-items: center;
+              gap: 8px;
+            "
+          >
+            <span style="color: var(--gold-600); font-weight: 800">✓</span>
+            <span>{{ cap }}</span>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <div modal-footer>
+    <button type="button" class="btn btn-outline" (click)="profileModalOpen.set(false)">
+      إغلاق
+    </button>
+    <button
+      type="button"
+      class="btn btn-danger"
+      (click)="profileModalOpen.set(false); confirmLogout()"
+    >
+      تسجيل الخروج
+    </button>
+  </div>
+</app-modal>

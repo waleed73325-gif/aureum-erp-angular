@@ -1,0 +1,503 @@
+<div class="erp-page">
+  <div class="page-header">
+    <div class="page-title-group">
+      <h1>إدارة العملاء (CRM)</h1>
+      <p>متابعة بيانات العملاء والشركات وأرصدة الذمم المدينة وكشوفات الفواتير</p>
+    </div>
+
+    <div class="page-actions">
+      @if (perms.can('customers.write')) {
+        <button type="button" class="btn btn-gold" (click)="openAddDialog()">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>إضافة عميل جديد</span>
+        </button>
+      } @else {
+        <span class="badge badge-gold">وضع المراجعة المالية وكشف الذمم (عرض فقط)</span>
+      }
+    </div>
+  </div>
+
+  <!-- KPI Summary -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-info">
+        <span class="stat-label">إجمالي العملاء المسجلين</span>
+        <strong class="stat-value">{{ store.customers().length }}</strong>
+        <span class="stat-sub">شركات وأفراد</span>
+      </div>
+      <div class="stat-icon">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="stat-card stat-emerald">
+      <div class="stat-info">
+        <span class="stat-label">العملاء النشطون</span>
+        <strong class="stat-value">{{ activeCount() }}</strong>
+        <span class="stat-sub">حسابات فعالة للتعامل التجاري</span>
+      </div>
+      <div class="stat-icon icon-emerald">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+          <polyline points="22 4 12 14.01 9 11.01" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="stat-card stat-obsidian">
+      <div class="stat-info">
+        <span class="stat-label">إجمالي الذمم المدينة (المستحقة)</span>
+        <strong class="stat-value"
+          >{{ totalReceivables() | number: '1.0-2' }} {{ store.currency() }}</strong
+        >
+        <span class="stat-sub">مبالغ آجلة بانتظار التحصيل</span>
+      </div>
+      <div class="stat-icon icon-obsidian">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <line x1="2" y1="10" x2="22" y2="10" />
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Table Card -->
+  <div class="surface-card">
+    <div class="card-toolbar">
+      <div class="toolbar-filters">
+        <div class="search-box">
+          <span class="search-icon">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          </span>
+          <input
+            type="search"
+            placeholder="ابحث بالاسم، الكود، الشركة، الهاتف..."
+            [value]="searchText()"
+            (input)="onSearch($any($event.target).value)"
+          />
+        </div>
+
+        <select
+          class="filter-select"
+          [value]="statusFilter()"
+          (change)="onStatusChange($any($event.target).value)"
+        >
+          <option value="ALL">جميع الحالات</option>
+          <option value="Active">نشط فقط</option>
+          <option value="Inactive">غير نشط</option>
+        </select>
+      </div>
+
+      <span class="badge badge-gold">النتائج: {{ filteredCustomers().length }}</span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="erp-table">
+        <thead>
+          <tr>
+            <th>الكود</th>
+            <th>العميل والشركة</th>
+            <th>معلومات التواصل</th>
+            <th>المدينة</th>
+            <th>الرصيد المستحق</th>
+            <th>الحالة</th>
+            <th>الإجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (customer of paginatedCustomers(); track customer.id) {
+            <tr>
+              <td>
+                <span class="cell-code">{{ customer.code || 'CUS-001' }}</span>
+              </td>
+              <td>
+                <span class="cell-primary">{{ customer.name }}</span>
+                <span class="cell-sub">{{ customer.company }}</span>
+              </td>
+              <td>
+                <span>{{ customer.phone }}</span>
+                <span class="cell-sub">{{ customer.email }}</span>
+              </td>
+              <td>{{ customer.city || '—' }}</td>
+              <td class="cell-money">
+                <span [class.text-due]="customer.balance > 0">
+                  {{ customer.balance || 0 | number: '1.0-2' }} {{ store.currency() }}
+                </span>
+              </td>
+              <td>
+                @if (customer.status === 'Active') {
+                  <span class="badge badge-success">نشط</span>
+                } @else {
+                  <span class="badge badge-neutral">غير نشط</span>
+                }
+              </td>
+              <td>
+                <div class="row-actions">
+                  <button
+                    type="button"
+                    class="btn-icon"
+                    title="كشف حساب وتفاصيل العميل"
+                    (click)="openDetailsDialog(customer)"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+
+                  @if (perms.can('customers.write')) {
+                    <button
+                      type="button"
+                      class="btn-icon"
+                      title="تعديل بيانات العميل"
+                      (click)="openEditDialog(customer)"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                      </svg>
+                    </button>
+                  }
+
+                  @if (perms.can('customers.delete')) {
+                    <button
+                      type="button"
+                      class="btn-icon btn-icon-danger"
+                      title="حذف العميل"
+                      (click)="confirmDelete(customer)"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <polyline points="3 6 5 6 21 6" />
+                        <path
+                          d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
+                        />
+                      </svg>
+                    </button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7">
+                <div class="empty-state">
+                  <div class="empty-icon">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="26"
+                      height="26"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <circle cx="11" cy="11" r="8" />
+                      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    </svg>
+                  </div>
+                  <h3>لا يوجد عملاء مطابقون</h3>
+                  <p>جرّب تغيير كلمات البحث أو أضف عميلاً جديداً عبر زر الإضافة.</p>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <app-pagination
+      [currentPage]="currentPage()"
+      [totalItems]="filteredCustomers().length"
+      [pageSize]="pageSize"
+      (pageChange)="currentPage.set($event)"
+    />
+  </div>
+</div>
+
+<!-- ==================== Center-Screen Add/Edit Customer ShowDialog ==================== -->
+<app-modal
+  [isOpen]="formModalOpen()"
+  [title]="editingId() ? 'تعديل بيانات العميل' : 'إضافة عميل جديد'"
+  subtitle="أدخل البيانات الأساسية والضريبية للعميل بدقة"
+  size="md"
+  (closed)="formModalOpen.set(false)"
+>
+  <form [formGroup]="customerForm" (ngSubmit)="saveCustomer()" novalidate>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>كود العميل</label>
+        <input type="text" class="form-control" formControlName="code" />
+      </div>
+
+      <div class="form-group">
+        <label>حالة الحساب <span class="req">*</span></label>
+        <select class="form-control" formControlName="status">
+          <option value="Active">نشط (مفعل للتعامل)</option>
+          <option value="Inactive">غير نشط (موقوف مؤقتاً)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>اسم العميل المسؤول <span class="req">*</span></label>
+        <input
+          type="text"
+          class="form-control"
+          formControlName="name"
+          placeholder="الاسم الثلاثي"
+          [class.is-invalid]="
+            customerForm.controls.name.touched && customerForm.controls.name.invalid
+          "
+        />
+        @if (customerForm.controls.name.touched && customerForm.controls.name.invalid) {
+          <span class="field-error">اسم العميل مطلوب</span>
+        }
+      </div>
+
+      <div class="form-group">
+        <label>اسم الشركة / المنشأة <span class="req">*</span></label>
+        <input
+          type="text"
+          class="form-control"
+          formControlName="company"
+          placeholder="اسم المؤسسة أو الشركة"
+          [class.is-invalid]="
+            customerForm.controls.company.touched && customerForm.controls.company.invalid
+          "
+        />
+        @if (customerForm.controls.company.touched && customerForm.controls.company.invalid) {
+          <span class="field-error">اسم الشركة مطلوب</span>
+        }
+      </div>
+
+      <div class="form-group">
+        <label>رقم الهاتف <span class="req">*</span></label>
+        <input
+          type="text"
+          class="form-control"
+          formControlName="phone"
+          placeholder="77xxxxxxx / 05xxxxxxxx"
+          [class.is-invalid]="
+            customerForm.controls.phone.touched && customerForm.controls.phone.invalid
+          "
+        />
+        @if (customerForm.controls.phone.touched && customerForm.controls.phone.invalid) {
+          <span class="field-error">رقم الهاتف مطلوب</span>
+        }
+      </div>
+
+      <div class="form-group">
+        <label>البريد الإلكتروني <span class="req">*</span></label>
+        <input
+          type="email"
+          class="form-control"
+          formControlName="email"
+          placeholder="name@company.com"
+          [class.is-invalid]="
+            customerForm.controls.email.touched && customerForm.controls.email.invalid
+          "
+        />
+        @if (customerForm.controls.email.touched && customerForm.controls.email.invalid) {
+          <span class="field-error">يرجى إدخال بريد إلكتروني صحيح</span>
+        }
+      </div>
+
+      <div class="form-group">
+        <label>المدينة <span class="req">*</span></label>
+        <input
+          type="text"
+          class="form-control"
+          formControlName="city"
+          placeholder="الرياض / جدة / صنعاء"
+        />
+      </div>
+
+      <div class="form-group">
+        <label>الرقم الضريبي</label>
+        <input
+          type="text"
+          class="form-control"
+          formControlName="taxNumber"
+          placeholder="اختياري - 15 رقماً"
+        />
+      </div>
+
+      <div class="form-group col-span-2">
+        <label>الرصيد الافتتاحي / المستحق ({{ store.currency() }})</label>
+        <input type="number" class="form-control" formControlName="balance" min="0" />
+      </div>
+
+      <div class="form-group col-span-2">
+        <label>ملاحظات إضافية</label>
+        <textarea
+          class="form-control"
+          formControlName="notes"
+          placeholder="شروط الدفع أو ملاحظات التعاقد..."
+        ></textarea>
+      </div>
+    </div>
+  </form>
+
+  <div modal-footer>
+    <button type="button" class="btn btn-outline" (click)="formModalOpen.set(false)">إلغاء</button>
+    <button type="button" class="btn btn-gold" (click)="saveCustomer()">
+      {{ editingId() ? 'حفظ التعديلات' : 'اعتماد وإضافة العميل' }}
+    </button>
+  </div>
+</app-modal>
+
+<!-- ==================== Center-Screen Customer Statement ShowDialog ==================== -->
+<app-modal
+  [isOpen]="detailsModalOpen()"
+  title="ملف العميل وكشف الفواتير"
+  [subtitle]="selectedCustomer()?.company || ''"
+  size="lg"
+  (closed)="detailsModalOpen.set(false)"
+>
+  @if (selectedCustomer(); as cust) {
+    <div class="customer-summary-banner">
+      <div>
+        <span class="cell-code">{{ cust.code }}</span>
+        <h4>{{ cust.name }} — {{ cust.company }}</h4>
+        <p>{{ cust.city }} | هاتف: {{ cust.phone }} | بريد: {{ cust.email }}</p>
+      </div>
+      <div class="balance-highlight">
+        <small>الرصيد المستحق حالياً</small>
+        <strong>{{ cust.balance || 0 | number: '1.0-2' }} {{ store.currency() }}</strong>
+      </div>
+    </div>
+
+    <div class="section-divider">
+      <span>فواتير المبيعات المرتبطة بالعميل ({{ selectedCustomerInvoices().length }})</span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="erp-table">
+        <thead>
+          <tr>
+            <th>رقم الفاتورة</th>
+            <th>التاريخ</th>
+            <th>الإجمالي</th>
+            <th>المدفوع</th>
+            <th>الحالة</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (inv of selectedCustomerInvoices(); track inv.id) {
+            <tr>
+              <td>
+                <span class="cell-code">{{ inv.invoiceNumber }}</span>
+              </td>
+              <td>{{ inv.date }}</td>
+              <td class="cell-money">
+                {{ inv.totalAmount | number: '1.0-2' }} {{ store.currency() }}
+              </td>
+              <td class="cell-money">
+                {{ inv.paidAmount | number: '1.0-2' }} {{ store.currency() }}
+              </td>
+              <td>
+                @switch (inv.status) {
+                  @case ('Paid') {
+                    <span class="badge badge-success">مدفوعة</span>
+                  }
+                  @case ('Partial') {
+                    <span class="badge badge-warning">جزئية</span>
+                  }
+                  @default {
+                    <span class="badge badge-danger">معلقة</span>
+                  }
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" style="text-align: center; padding: 20px">
+                لا توجد فواتير مسجلة لهذا العميل بعد.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  <div modal-footer>
+    <button type="button" class="btn btn-gold" (click)="detailsModalOpen.set(false)">
+      إغلاق الملف
+    </button>
+  </div>
+</app-modal>

@@ -1,0 +1,643 @@
+<div class="erp-page">
+  <!-- ==================== Role-Aware Executive Obsidian & Dark Gold Banner ==================== -->
+  <section class="hero-banner">
+    <div class="hero-text">
+      <span class="hero-tag">{{ auth.currentRole() }} — {{ roleWorkspaceLabel() }}</span>
+      <h1>مرحباً بك، {{ auth.currentUser()?.fullName }}</h1>
+      <p>
+        مساحة العمل المخصصة لصلاحياتك في منشأة
+        <strong>{{ store.settings().companyName }}</strong>
+      </p>
+    </div>
+
+    <div class="hero-actions">
+      @if (perms.can('customers.write')) {
+        <button type="button" class="btn btn-gold" (click)="quickCustomerModal.set(true)">
+          + عميل جديد (ShowDialog)
+        </button>
+      }
+
+      @if (perms.can('finance.write')) {
+        <button type="button" class="btn btn-quick-dark" (click)="quickVoucherModal.set(true)">
+          + سند قبض / صرف سريع
+        </button>
+      }
+
+      @if (perms.can('invoices.create')) {
+        <a routerLink="/invoices" class="btn btn-quick-outline"> إصدار فاتورة مبيعات </a>
+      }
+
+      @if (perms.can('inventory.write')) {
+        <a routerLink="/inventory" class="btn btn-gold"> إدارة الأصناف والجرد </a>
+      }
+
+      @if (perms.can('purchases.create')) {
+        <a routerLink="/purchases" class="btn btn-quick-outline"> أوامر الشراء والتوريد </a>
+      }
+    </div>
+  </section>
+
+  <!-- ==================== Role-Scoped KPI Summary Cards ==================== -->
+  <section class="stats-grid">
+    @if (perms.can('dashboard.viewSales')) {
+      <div class="stat-card">
+        <div class="stat-info">
+          <span class="stat-label">إجمالي المبيعات المعتمدة</span>
+          <strong class="stat-value"
+            >{{ store.totalSalesRevenue() | number: '1.0-2' }} {{ store.currency() }}</strong
+          >
+          <span class="stat-sub">عبر {{ store.invoices().length }} فاتورة مسجلة</span>
+        </div>
+        <div class="stat-icon">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <line x1="12" y1="1" x2="12" y2="23" />
+            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+          </svg>
+        </div>
+      </div>
+    }
+
+    @if (perms.can('dashboard.viewFinancials')) {
+      <div class="stat-card stat-emerald">
+        <div class="stat-info">
+          <span class="stat-label">صافي رصيد الخزينة</span>
+          <strong class="stat-value"
+            >{{ store.netTreasuryBalance() | number: '1.0-2' }} {{ store.currency() }}</strong
+          >
+          <span class="stat-sub"
+            >مقبوضات: {{ store.totalIncome() | number: '1.0-0' }} | مصروفات:
+            {{ store.totalExpenses() | number: '1.0-0' }}</span
+          >
+        </div>
+        <div class="stat-icon icon-emerald">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <rect x="2" y="5" width="20" height="14" rx="2" />
+            <line x1="2" y1="10" x2="22" y2="10" />
+          </svg>
+        </div>
+      </div>
+    }
+
+    @if (perms.can('dashboard.viewSales')) {
+      <div class="stat-card stat-obsidian">
+        <div class="stat-info">
+          <span class="stat-label">قاعدة العملاء النشطين</span>
+          <strong class="stat-value">{{ activeCustomersCount() }} عميل نشط</strong>
+          <span class="stat-sub">إجمالي العملاء المسجلين: {{ store.customers().length }}</span>
+        </div>
+        <div class="stat-icon icon-obsidian">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+          </svg>
+        </div>
+      </div>
+    }
+
+    <!-- بطاقات خاصة إضافية لمسؤول المبيعات بدلاً من الخزينة وتكلفة المخزون السرية -->
+    @if (!perms.can('dashboard.viewFinancials') && perms.can('dashboard.viewSales')) {
+      <div class="stat-card stat-emerald">
+        <div class="stat-info">
+          <span class="stat-label">تحصيلات فواتير المبيعات</span>
+          <strong class="stat-value"
+            >{{ totalSalesCollected() | number: '1.0-2' }} {{ store.currency() }}</strong
+          >
+          <span class="stat-sub">نسبة السداد: {{ collectionRate() }}%</span>
+        </div>
+        <div class="stat-icon icon-emerald">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-info">
+          <span class="stat-label">الأصناف الجاهزة للبيع</span>
+          <strong class="stat-value">{{ availableProductsCount() }} صنف متوفر</strong>
+          <span class="stat-sub">من أصل {{ store.products().length }} صنف في الدليل</span>
+        </div>
+        <div class="stat-icon">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path
+              d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
+            />
+          </svg>
+        </div>
+      </div>
+    }
+
+    <!-- بطاقات التقييم المخزني (تظهر لمدير النظام، المحاسب، وأمين المخزن فقط) -->
+    @if (perms.can('inventory.viewCost')) {
+      <div class="stat-card" [class.stat-ruby]="store.lowStockProducts().length > 0">
+        <div class="stat-info">
+          <span class="stat-label">تقييم المخزون (بالتكلفة)</span>
+          <strong class="stat-value"
+            >{{ store.inventoryValuation() | number: '1.0-0' }} {{ store.currency() }}</strong
+          >
+          <span class="stat-sub">
+            {{ store.products().length }} صنف | نواقص المخزون: {{ store.lowStockProducts().length }}
+          </span>
+        </div>
+        <div class="stat-icon" [class.icon-ruby]="store.lowStockProducts().length > 0">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path
+              d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
+            />
+          </svg>
+        </div>
+      </div>
+    }
+
+    <!-- بطاقات إضافية مخصصة لأمين المخزن -->
+    @if (!perms.can('dashboard.viewSales') && perms.can('dashboard.viewInventory')) {
+      <div class="stat-card stat-emerald">
+        <div class="stat-info">
+          <span class="stat-label">إجمالي الوحدات بالمستودع</span>
+          <strong class="stat-value">{{ totalStockUnits() }} وحدة</strong>
+          <span class="stat-sub">موزعة على {{ store.categories().length }} تصنيفات مخزنية</span>
+        </div>
+        <div class="stat-icon icon-emerald">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="stat-card stat-obsidian">
+        <div class="stat-info">
+          <span class="stat-label">الموردون وأوامر التوريد</span>
+          <strong class="stat-value">{{ store.suppliers().length }} موردين</strong>
+          <span class="stat-sub">أوامر الشراء المسجلة: {{ store.purchases().length }}</span>
+        </div>
+        <div class="stat-icon icon-obsidian">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <rect x="1" y="3" width="15" height="13" />
+            <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="stat-card stat-ruby">
+        <div class="stat-info">
+          <span class="stat-label">أصناف حرجة تحت حد الطلب</span>
+          <strong class="stat-value">{{ store.lowStockProducts().length }} أصناف</strong>
+          <span class="stat-sub">تتطلب إصدار أمر شراء وتوريد</span>
+        </div>
+        <div class="stat-icon icon-ruby">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path
+              d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
+            />
+          </svg>
+        </div>
+      </div>
+    }
+  </section>
+
+  <!-- ==================== Visual Analytics Grid (Financial & Sales Roles) ==================== -->
+  @if (perms.can('dashboard.viewFinancials') || perms.can('dashboard.viewSales')) {
+    <section class="analytics-grid">
+      @if (perms.can('dashboard.viewFinancials')) {
+        <div class="surface-card chart-panel">
+          <div class="panel-head">
+            <div>
+              <h3>المؤشرات المالية المقارنة</h3>
+              <p>مقارنة المبيعات والمشتريات بالتدفقات النقدية الفعلية</p>
+            </div>
+            <a routerLink="/reports" class="btn btn-outline btn-sm">التقارير التفصيلية</a>
+          </div>
+
+          <div class="bars-container">
+            @for (bar of financialBars(); track bar.label) {
+              <div class="bar-row">
+                <div class="bar-meta">
+                  <span class="bar-label">{{ bar.label }}</span>
+                  <strong class="bar-val"
+                    >{{ bar.value | number: '1.0-2' }} {{ store.currency() }}</strong
+                  >
+                </div>
+                <div class="bar-track">
+                  <div
+                    class="bar-fill"
+                    [class]="'fill-' + bar.tone"
+                    [style.width.%]="bar.pct"
+                  ></div>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      } @else {
+        <!-- Sales Representative sees Recent Invoices prominently next to Collection Efficiency -->
+        <div class="surface-card">
+          <div class="panel-head">
+            <div>
+              <h3>أحدث فواتير المبيعات</h3>
+              <p>متابعة الفواتير الصادرة للعملاء وحالات سدادها</p>
+            </div>
+            <a routerLink="/invoices" class="btn btn-outline btn-sm">إدارة الفواتير</a>
+          </div>
+
+          <div class="table-responsive">
+            <table class="erp-table">
+              <thead>
+                <tr>
+                  <th>رقم الفاتورة</th>
+                  <th>العميل</th>
+                  <th>التاريخ</th>
+                  <th>الإجمالي</th>
+                  <th>الحالة</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (inv of recentInvoices(); track inv.id) {
+                  <tr>
+                    <td>
+                      <span class="cell-code">{{ inv.invoiceNumber }}</span>
+                    </td>
+                    <td class="cell-primary">{{ inv.customerName }}</td>
+                    <td>{{ inv.date }}</td>
+                    <td class="cell-money">
+                      {{ inv.totalAmount | number: '1.0-2' }} {{ store.currency() }}
+                    </td>
+                    <td>
+                      @switch (inv.status) {
+                        @case ('Paid') {
+                          <span class="badge badge-success">مدفوعة</span>
+                        }
+                        @case ('Partial') {
+                          <span class="badge badge-warning">سداد جزئي</span>
+                        }
+                        @default {
+                          <span class="badge badge-danger">بانتظار السداد</span>
+                        }
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+
+      <div class="surface-card status-panel">
+        <div class="panel-head">
+          <div>
+            <h3>موقف تحصيل الفواتير</h3>
+            <p>نسبة السداد الإجمالية {{ collectionRate() }}%</p>
+          </div>
+        </div>
+
+        <div class="collection-ring-box">
+          <div class="gold-meter">
+            <span class="meter-number">{{ collectionRate() }}%</span>
+            <small>كفاءة التحصيل</small>
+          </div>
+
+          <div class="status-breakdown">
+            <div class="breakdown-item">
+              <span class="badge badge-success"
+                >مدفوعة بالكامل ({{ invoiceStatusSummary().paid }})</span
+              >
+              <strong>{{ invoiceStatusSummary().paidPct }}%</strong>
+            </div>
+            <div class="breakdown-item">
+              <span class="badge badge-warning"
+                >مدفوعة جزئياً ({{ invoiceStatusSummary().partial }})</span
+              >
+              <strong>{{ invoiceStatusSummary().partialPct }}%</strong>
+            </div>
+            <div class="breakdown-item">
+              <span class="badge badge-danger"
+                >معلقة / آجلة ({{ invoiceStatusSummary().pending }})</span
+              >
+              <strong>{{ invoiceStatusSummary().pendingPct }}%</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  }
+
+  <!-- ==================== Bottom Operational Tables ==================== -->
+  <section class="bottom-grid">
+    @if (perms.can('dashboard.viewFinancials')) {
+      <div class="surface-card">
+        <div class="panel-head">
+          <div>
+            <h3>أحدث فواتير المبيعات</h3>
+            <p>آخر العمليات التجارية الصادرة للعملاء</p>
+          </div>
+          <a routerLink="/invoices" class="btn btn-outline btn-sm">عرض الكل</a>
+        </div>
+
+        <div class="table-responsive">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th>رقم الفاتورة</th>
+                <th>العميل</th>
+                <th>التاريخ</th>
+                <th>الإجمالي</th>
+                <th>الحالة</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (inv of recentInvoices(); track inv.id) {
+                <tr>
+                  <td>
+                    <span class="cell-code">{{ inv.invoiceNumber }}</span>
+                  </td>
+                  <td class="cell-primary">{{ inv.customerName }}</td>
+                  <td>{{ inv.date }}</td>
+                  <td class="cell-money">
+                    {{ inv.totalAmount | number: '1.0-2' }} {{ store.currency() }}
+                  </td>
+                  <td>
+                    @switch (inv.status) {
+                      @case ('Paid') {
+                        <span class="badge badge-success">مدفوعة</span>
+                      }
+                      @case ('Partial') {
+                        <span class="badge badge-warning">سداد جزئي</span>
+                      }
+                      @case ('Pending') {
+                        <span class="badge badge-danger">بانتظار السداد</span>
+                      }
+                      @default {
+                        <span class="badge badge-neutral">ملغاة</span>
+                      }
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+
+    @if (!perms.can('dashboard.viewSales') && perms.canAccessModule('purchases')) {
+      <!-- Warehouse Keeper sees Recent Purchase Orders -->
+      <div class="surface-card">
+        <div class="panel-head">
+          <div>
+            <h3>أحدث أوامر الشراء والتوريد المخزني</h3>
+            <p>متابعة استلام البضائع من الموردين</p>
+          </div>
+          <a routerLink="/purchases" class="btn btn-outline btn-sm">إدارة التوريدات</a>
+        </div>
+
+        <div class="table-responsive">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th>رقم الأمر</th>
+                <th>المورد</th>
+                <th>التاريخ</th>
+                <th>الحالة</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (po of recentPurchases(); track po.id) {
+                <tr>
+                  <td>
+                    <span class="cell-code">{{ po.purchaseNumber }}</span>
+                  </td>
+                  <td class="cell-primary">{{ po.supplierName }}</td>
+                  <td>{{ po.date }}</td>
+                  <td>
+                    @if (po.status === 'Received') {
+                      <span class="badge badge-success">مستلم بالمستودع</span>
+                    } @else {
+                      <span class="badge badge-warning">قيد الشحن</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+
+    <div class="surface-card">
+      <div class="panel-head">
+        <div>
+          <h3>تنبيهات المخزون الحرج</h3>
+          <p>أصناف وصلت أو اقتربت من الحد الأدنى</p>
+        </div>
+        <a routerLink="/inventory" class="btn btn-outline btn-sm">عرض المخزون</a>
+      </div>
+
+      <div class="low-stock-list">
+        @for (item of store.lowStockProducts(); track item.id) {
+          <div class="low-stock-card">
+            <div>
+              <strong>{{ item.name }}</strong>
+              <span>{{ item.sku }} — {{ item.categoryName }}</span>
+            </div>
+            <div class="stock-pill">
+              <span class="badge badge-danger">{{ item.stock }} {{ item.unit }}</span>
+              <small>الحد الأدنى: {{ item.minStock }}</small>
+            </div>
+          </div>
+        } @empty {
+          <div class="empty-state" style="padding: 28px 16px">
+            <h3>المخزون في وضع ممتاز</h3>
+            <p>كافة الأصناف متوفرة بكميات تفوق حد إعادة الطلب.</p>
+          </div>
+        }
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ==================== Quick Add Customer ShowDialog ==================== -->
+<app-modal
+  [isOpen]="quickCustomerModal()"
+  title="إضافة عميل سريع"
+  subtitle="تسجيل عميل جديد مباشرة من لوحة التحكم"
+  size="md"
+  (closed)="quickCustomerModal.set(false)"
+>
+  <form [formGroup]="quickCustomerForm" (ngSubmit)="saveQuickCustomer()">
+    <div class="form-grid">
+      <div class="form-group">
+        <label>اسم العميل <span class="req">*</span></label>
+        <input
+          type="text"
+          class="form-control"
+          formControlName="name"
+          placeholder="مثال: محمد العبدالله"
+        />
+      </div>
+      <div class="form-group">
+        <label>اسم الشركة / المؤسسة <span class="req">*</span></label>
+        <input
+          type="text"
+          class="form-control"
+          formControlName="company"
+          placeholder="مثال: شركة الرواد"
+        />
+      </div>
+      <div class="form-group">
+        <label>رقم الهاتف <span class="req">*</span></label>
+        <input type="text" class="form-control" formControlName="phone" placeholder="05xxxxxxxx" />
+      </div>
+      <div class="form-group">
+        <label>البريد الإلكتروني <span class="req">*</span></label>
+        <input
+          type="email"
+          class="form-control"
+          formControlName="email"
+          placeholder="client@company.com"
+        />
+      </div>
+      <div class="form-group col-span-2">
+        <label>المدينة</label>
+        <input type="text" class="form-control" formControlName="city" placeholder="الرياض" />
+      </div>
+    </div>
+  </form>
+
+  <div modal-footer>
+    <button type="button" class="btn btn-outline" (click)="quickCustomerModal.set(false)">
+      إلغاء
+    </button>
+    <button type="button" class="btn btn-gold" (click)="saveQuickCustomer()">حفظ العميل</button>
+  </div>
+</app-modal>
+
+<!-- ==================== Quick Financial Voucher ShowDialog ==================== -->
+<app-modal
+  [isOpen]="quickVoucherModal()"
+  title="تسجيل سند قبض / صرف سريع"
+  subtitle="تحديث الخزينة الفوري من لوحة التحكم"
+  size="md"
+  (closed)="quickVoucherModal.set(false)"
+>
+  <form [formGroup]="quickVoucherForm" (ngSubmit)="saveQuickVoucher()">
+    <div class="form-grid">
+      <div class="form-group">
+        <label>نوع السند <span class="req">*</span></label>
+        <select class="form-control" formControlName="type">
+          <option value="Income">سند قبض (إيراد للخزينة)</option>
+          <option value="Expense">سند صرف (مصروف من الخزينة)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>المبلغ ({{ store.currency() }}) <span class="req">*</span></label>
+        <input type="number" class="form-control" formControlName="amount" min="1" />
+      </div>
+      <div class="form-group">
+        <label>الجهة / الطرف المقابل <span class="req">*</span></label>
+        <input
+          type="text"
+          class="form-control"
+          formControlName="partyName"
+          placeholder="اسم العميل أو الجهة"
+        />
+      </div>
+      <div class="form-group">
+        <label>طريقة الدفع</label>
+        <select class="form-control" formControlName="paymentMethod">
+          <option value="نقداً">نقداً</option>
+          <option value="تحويل بنكي">تحويل بنكي</option>
+          <option value="بطاقة / شبكة">بطاقة / شبكة</option>
+          <option value="شيك">شيك</option>
+        </select>
+      </div>
+      <div class="form-group col-span-2">
+        <label>البيان / الوصف <span class="req">*</span></label>
+        <input
+          type="text"
+          class="form-control"
+          formControlName="description"
+          placeholder="وصف العملية المالية"
+        />
+      </div>
+    </div>
+  </form>
+
+  <div modal-footer>
+    <button type="button" class="btn btn-outline" (click)="quickVoucherModal.set(false)">
+      إلغاء
+    </button>
+    <button type="button" class="btn btn-gold" (click)="saveQuickVoucher()">اعتماد السند</button>
+  </div>
+</app-modal>
