@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { finalize } from 'rxjs';
 import { Customer, EntityStatus } from '../../../core/models/erp.models';
 import { ErpStoreService } from '../../../core/services/erp-store.service';
 import { PermissionService } from '../../../core/services/permission.service';
+import { nextSequenceCode } from '../../../core/utils/erp-sequence.util';
 import { DialogService } from '../../../shared/services/dialog.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { ModalDialog } from '../../../shared/components/modal-dialog/modal-dialog';
@@ -33,6 +35,7 @@ export class CustomerList {
   readonly detailsModalOpen = signal<boolean>(false);
   readonly editingId = signal<string | null>(null);
   readonly selectedCustomer = signal<Customer | null>(null);
+  readonly isSaving = signal<boolean>(false);
 
   readonly activeCount = computed(
     () => this.store.customers().filter((c) => c.status === 'Active').length,
@@ -60,8 +63,11 @@ export class CustomerList {
   });
 
   readonly paginatedCustomers = computed(() => {
-    const start = (this.currentPage() - 1) * this.pageSize;
-    return this.filteredCustomers().slice(start, start + this.pageSize);
+    const list = this.filteredCustomers();
+    const totalPages = Math.max(1, Math.ceil(list.length / this.pageSize));
+    const safePage = Math.min(Math.max(1, this.currentPage()), totalPages);
+    const start = (safePage - 1) * this.pageSize;
+    return list.slice(start, start + this.pageSize);
   });
 
   readonly selectedCustomerInvoices = computed(() => {
@@ -96,10 +102,16 @@ export class CustomerList {
   }
 
   openAddDialog(): void {
+    if (!this.perms.can('customers.write')) return;
     this.editingId.set(null);
-    const nextIdx = this.store.customers().length + 1;
+    const nextCode = nextSequenceCode(
+      this.store.customers().map((c) => c.code),
+      'CUS-',
+      3,
+      1,
+    );
     this.customerForm.reset({
-      code: `CUS-${String(nextIdx).padStart(3, '0')}`,
+      code: nextCode,
       name: '',
       company: '',
       phone: '',
@@ -137,7 +149,7 @@ export class CustomerList {
   }
 
   saveCustomer(): void {
-    if (!this.perms.can('customers.write')) return;
+    if (!this.perms.can('customers.write') || this.isSaving()) return;
     if (this.customerForm.invalid) {
       this.customerForm.markAllAsTouched();
       return;
@@ -145,20 +157,25 @@ export class CustomerList {
 
     const raw = this.customerForm.getRawValue();
     const id = this.editingId();
+    this.isSaving.set(true);
 
     if (id) {
-      this.store.updateCustomer(id, raw).subscribe({
-        next: () => {
-          this.formModalOpen.set(false);
-          this.toast.success('تم تحديث بيانات العميل', `تم حفظ التعديلات للعميل "${raw.name}"`);
-        },
-      });
+      this.store
+        .updateCustomer(id, raw)
+        .pipe(finalize(() => this.isSaving.set(false)))
+        .subscribe({
+          next: () => {
+            this.formModalOpen.set(false);
+            this.toast.success('تم تحديث بيانات العميل', `تم حفظ التعديلات للعميل "${raw.name}"`);
+          },
+        });
     } else {
       this.store
         .addCustomer({
           ...raw,
           createdAt: new Date().toISOString().slice(0, 10),
         })
+        .pipe(finalize(() => this.isSaving.set(false)))
         .subscribe({
           next: () => {
             this.formModalOpen.set(false);

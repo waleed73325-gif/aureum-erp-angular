@@ -1,0 +1,61 @@
+.voucher-preview-box {
+  border: 2px solid var(--gold-400);
+  border-radius: 14px;
+  padding: 20px;
+  background: var(--bg-subtle);
+}
+
+.voucher-preview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+
+  .company-title {
+    font-size: 17px;
+    color: var(--obsidian-900);
+  }
+
+  .company-tax {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+}
+
+.voucher-amount-pill {
+  background: var(--obsidian-900);
+  color: var(--gold-300);
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-weight: 800;
+}
+
+.voucher-preview-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  font-size: 13.5px;
+
+  .col-span-2 {
+    grid-column: span 2;
+  }
+
+  .meta-label {
+    color: var(--text-muted);
+    margin-left: 4px;
+  }
+}
+
+.voucher-description-box {
+  background: #ffffff;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+
+  .desc-title {
+    display: block;
+    margin-bottom: 4px;
+  }
+}

@@ -97,6 +97,7 @@ export class MainLayout implements OnInit {
     });
 
     if (confirmed) {
+      this.store.reset();
       this.authService.logout();
       this.toast.info('تم تسجيل الخروج بنجاح');
       this.router.navigate(['/login']);

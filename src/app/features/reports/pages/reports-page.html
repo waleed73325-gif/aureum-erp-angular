@@ -1,0 +1,217 @@
+<div class="erp-page">
+  <div class="page-header no-print">
+    <div class="page-title-group">
+      <h1>مركز التقارير التحليلية</h1>
+      <p>التقارير المتاحة وفق صلاحيتك الوظيفية الحالية ({{ perms.role() }})</p>
+    </div>
+
+    <div class="page-actions">
+      <button type="button" class="btn btn-outline" (click)="exportCsv()">
+        تصدير التقرير (CSV / Excel)
+      </button>
+      <button type="button" class="btn btn-gold" (click)="printReport()">
+        طباعة التقرير الرسمي
+      </button>
+    </div>
+  </div>
+
+  <!-- Role-Scoped Report Tabs -->
+  <div class="report-tabs no-print">
+    @if (perms.can('reports.financial')) {
+      <button
+        type="button"
+        class="tab-pill"
+        [class.active]="activeTab() === 'financial'"
+        (click)="selectTab('financial')"
+      >
+        الملخص المالي وقائمة التدفقات
+      </button>
+    }
+
+    @if (perms.can('reports.sales')) {
+      <button
+        type="button"
+        class="tab-pill"
+        [class.active]="activeTab() === 'sales'"
+        (click)="selectTab('sales')"
+      >
+        تقرير مبيعات العملاء والذمم
+      </button>
+    }
+
+    @if (perms.can('reports.inventory')) {
+      <button
+        type="button"
+        class="tab-pill"
+        [class.active]="activeTab() === 'inventory'"
+        (click)="selectTab('inventory')"
+      >
+        تقرير الجرد وتقييم المخزون
+      </button>
+    }
+  </div>
+
+  @switch (activeTab()) {
+    @case ('financial') {
+      @if (perms.can('reports.financial')) {
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-info">
+              <span class="stat-label">إجمالي إيرادات المبيعات</span>
+              <strong class="stat-value"
+                >{{ store.totalSalesRevenue() | number: '1.0-2' }} {{ store.currency() }}</strong
+              >
+              <span class="stat-sub">شامل ضريبة القيمة المضافة</span>
+            </div>
+          </div>
+          <div class="stat-card stat-obsidian">
+            <div class="stat-info">
+              <span class="stat-label">إجمالي تكلفة المشتريات</span>
+              <strong class="stat-value"
+                >{{ store.totalPurchasesCost() | number: '1.0-2' }} {{ store.currency() }}</strong
+              >
+              <span class="stat-sub">التوريدات المخزنية</span>
+            </div>
+          </div>
+          <div class="stat-card stat-emerald">
+            <div class="stat-info">
+              <span class="stat-label">صافي السيولة النقدية بالخزينة</span>
+              <strong class="stat-value"
+                >{{ store.netTreasuryBalance() | number: '1.0-2' }} {{ store.currency() }}</strong
+              >
+              <span class="stat-sub">المقبوضات ناقصاً المصروفات</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="surface-card">
+          <div class="card-toolbar">
+            <strong>توزيع المصروفات والإيرادات حسب التصنيف المحاسبي</strong>
+          </div>
+          <div class="table-responsive">
+            <table class="erp-table">
+              <thead>
+                <tr>
+                  <th>التصنيف المحاسبي</th>
+                  <th>نوع الحركة</th>
+                  <th>عدد السندات</th>
+                  <th>إجمالي المبلغ</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of categoryBreakdown(); track row.key) {
+                  <tr>
+                    <td class="cell-primary">{{ row.category }}</td>
+                    <td>
+                      @if (row.type === 'Income') {
+                        <span class="badge badge-success">إيرادات</span>
+                      } @else {
+                        <span class="badge badge-danger">مصروفات</span>
+                      }
+                    </td>
+                    <td>{{ row.count }} سند</td>
+                    <td class="cell-money">
+                      {{ row.total | number: '1.0-2' }} {{ store.currency() }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    }
+
+    @case ('sales') {
+      @if (perms.can('reports.sales')) {
+        <div class="surface-card">
+          <div class="card-toolbar">
+            <strong>تحليل مساهمة العملاء وحجم الفوترة والتحصيل</strong>
+          </div>
+          <div class="table-responsive">
+            <table class="erp-table">
+              <thead>
+                <tr>
+                  <th>الكود</th>
+                  <th>العميل والشركة</th>
+                  <th>عدد الفواتير</th>
+                  <th>إجمالي المبيعات</th>
+                  <th>المدفوع</th>
+                  <th>الرصيد المستحق</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (c of customerSalesReport(); track c.code) {
+                  <tr>
+                    <td>
+                      <span class="cell-code">{{ c.code }}</span>
+                    </td>
+                    <td>
+                      <span class="cell-primary">{{ c.name }}</span>
+                      <span class="cell-sub">{{ c.company }}</span>
+                    </td>
+                    <td>{{ c.invoicesCount }}</td>
+                    <td class="cell-money">
+                      {{ c.totalBilled | number: '1.0-2' }} {{ store.currency() }}
+                    </td>
+                    <td class="cell-money" style="color: var(--success-text)">
+                      {{ c.totalPaid | number: '1.0-2' }} {{ store.currency() }}
+                    </td>
+                    <td class="cell-money" style="color: var(--danger-text)">
+                      {{ c.balance | number: '1.0-2' }} {{ store.currency() }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    }
+
+    @case ('inventory') {
+      @if (perms.can('reports.inventory')) {
+        <div class="surface-card">
+          <div class="card-toolbar">
+            <strong>تقرير الجرد المخزني وتقييم الأصناف بالمستودع</strong>
+          </div>
+          <div class="table-responsive">
+            <table class="erp-table">
+              <thead>
+                <tr>
+                  <th>كود SKU</th>
+                  <th>اسم الصنف</th>
+                  <th>الكمية</th>
+                  <th>إجمالي التكلفة</th>
+                  <th>إجمالي القيمة البيعية</th>
+                  <th>الربح المتوقع</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of store.products(); track p.id) {
+                  <tr>
+                    <td>
+                      <span class="cell-code">{{ p.sku }}</span>
+                    </td>
+                    <td class="cell-primary">{{ p.name }}</td>
+                    <td>{{ p.stock }} {{ p.unit }}</td>
+                    <td class="cell-money">
+                      {{ p.stock * p.costPrice | number: '1.0-2' }} {{ store.currency() }}
+                    </td>
+                    <td class="cell-money">
+                      {{ p.stock * p.sellingPrice | number: '1.0-2' }} {{ store.currency() }}
+                    </td>
+                    <td class="cell-money" style="color: var(--success-text)">
+                      {{ p.stock * (p.sellingPrice - p.costPrice) | number: '1.0-2' }}
+                      {{ store.currency() }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    }
+  }
+</div>

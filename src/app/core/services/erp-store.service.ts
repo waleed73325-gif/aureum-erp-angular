@@ -1,6 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { forkJoin, Observable, of, switchMap, tap } from 'rxjs';
 import { ApiService } from './api.service';
+import { PermissionService } from './permission.service';
+import { aggregateItemQuantities, generateVoucherNumber } from '../utils/erp-sequence.util';
 import {
   Category,
   CompanySettings,
@@ -8,6 +10,7 @@ import {
   Employee,
   FinancialTransaction,
   Invoice,
+  InvoiceItem,
   PaymentMethod,
   Product,
   Purchase,
@@ -34,6 +37,9 @@ const DEFAULT_SETTINGS: CompanySettings = {
 })
 export class ErpStoreService {
   private readonly api = inject(ApiService);
+  private readonly perms = inject(PermissionService);
+
+  private loadedForRole: string | null = null;
 
   readonly loading = signal<boolean>(false);
   readonly initialized = signal<boolean>(false);
@@ -90,24 +96,64 @@ export class ErpStoreService {
     this.products().reduce((sum, p) => sum + Number(p.costPrice || 0) * Number(p.stock || 0), 0),
   );
 
+  reset(): void {
+    this.initialized.set(false);
+    this.loading.set(false);
+    this.loadedForRole = null;
+    this.settings.set(DEFAULT_SETTINGS);
+    this.customers.set([]);
+    this.suppliers.set([]);
+    this.categories.set([]);
+    this.products.set([]);
+    this.invoices.set([]);
+    this.purchases.set([]);
+    this.transactions.set([]);
+    this.employees.set([]);
+    this.users.set([]);
+  }
+
   loadAll(force = false): void {
-    if (this.initialized() && !force) {
+    const role = this.perms.role();
+    if (this.initialized() && !force && this.loadedForRole === role) {
       return;
     }
 
     this.loading.set(true);
 
+    const canTransactions =
+      this.perms.canAccessModule('finance') ||
+      this.perms.can('dashboard.viewFinancials') ||
+      this.perms.can('reports.financial');
+
     forkJoin({
       settings: this.api.getSingleton<CompanySettings>('settings'),
-      customers: this.api.getList<Customer>('customers'),
-      suppliers: this.api.getList<Supplier>('suppliers'),
-      categories: this.api.getList<Category>('categories'),
-      products: this.api.getList<Product>('products'),
-      invoices: this.api.getList<Invoice>('invoices'),
-      purchases: this.api.getList<Purchase>('purchases'),
-      transactions: this.api.getList<FinancialTransaction>('transactions'),
-      employees: this.api.getList<Employee>('employees'),
-      users: this.api.getList<User>('users'),
+      customers: this.perms.canAccessModule('customers')
+        ? this.api.getList<Customer>('customers')
+        : of<Customer[]>([]),
+      suppliers: this.perms.canAccessModule('suppliers')
+        ? this.api.getList<Supplier>('suppliers')
+        : of<Supplier[]>([]),
+      categories: this.perms.canAccessModule('inventory')
+        ? this.api.getList<Category>('categories')
+        : of<Category[]>([]),
+      products: this.perms.canAccessModule('inventory')
+        ? this.api.getList<Product>('products')
+        : of<Product[]>([]),
+      invoices: this.perms.canAccessModule('invoices')
+        ? this.api.getList<Invoice>('invoices')
+        : of<Invoice[]>([]),
+      purchases: this.perms.canAccessModule('purchases')
+        ? this.api.getList<Purchase>('purchases')
+        : of<Purchase[]>([]),
+      transactions: canTransactions
+        ? this.api.getList<FinancialTransaction>('transactions')
+        : of<FinancialTransaction[]>([]),
+      employees: this.perms.canAccessModule('employees')
+        ? this.api.getList<Employee>('employees')
+        : of<Employee[]>([]),
+      users: this.perms.canAccessModule('settings')
+        ? this.api.getList<User>('users')
+        : of<User[]>([]),
     }).subscribe({
       next: (res) => {
         if (res.settings) this.settings.set(res.settings);
@@ -120,6 +166,7 @@ export class ErpStoreService {
         this.transactions.set(res.transactions);
         this.employees.set(res.employees);
         this.users.set(res.users);
+        this.loadedForRole = role;
         this.initialized.set(true);
         this.loading.set(false);
       },
@@ -211,6 +258,26 @@ export class ErpStoreService {
   }
 
   /* ==================== Sales Invoices (Synchronized with Stock, Customer Balance & Treasury) ==================== */
+  validateInvoiceStock(items: readonly InvoiceItem[]): { valid: boolean; errors: string[] } {
+    const errors: string[] = [];
+    const aggregated = aggregateItemQuantities(items);
+
+    for (const [productId, info] of aggregated.entries()) {
+      const product = this.products().find((p) => p.id === productId);
+      if (!product) {
+        errors.push(`الصنف برقم (${productId}) غير موجود في سجل المخزون.`);
+        continue;
+      }
+      if (info.quantity > Number(product.stock)) {
+        errors.push(
+          `الكمية المطلوبة من "${product.name}" (${info.quantity}) تتجاوز المتاح بالمخزون (${product.stock})`,
+        );
+      }
+    }
+
+    return { valid: errors.length === 0, errors };
+  }
+
   createInvoice(
     invoice: Invoice,
     paymentMethod: PaymentMethod = 'تحويل بنكي',
@@ -220,11 +287,12 @@ export class ErpStoreService {
       switchMap((created) => {
         const sideEffects: Observable<unknown>[] = [];
 
-        // 1. Deduct stock for each sold item
-        for (const item of invoice.items) {
-          const product = this.products().find((p) => p.id === item.productId);
+        // 1. Deduct aggregated stock once per distinct productId
+        const aggregatedItems = aggregateItemQuantities(invoice.items);
+        for (const [productId, info] of aggregatedItems.entries()) {
+          const product = this.products().find((p) => p.id === productId);
           if (product?.id) {
-            const newStock = Math.max(0, Number(product.stock) - Number(item.quantity));
+            const newStock = Math.max(0, Number(product.stock) - info.quantity);
             sideEffects.push(this.updateProduct(product.id, { stock: newStock }));
           }
         }
@@ -245,7 +313,7 @@ export class ErpStoreService {
         // 3. Record automatic income receipt voucher if paidAmount > 0
         if (Number(invoice.paidAmount) > 0) {
           const voucher: FinancialTransaction = {
-            voucherNumber: `VCH-${Date.now().toString().slice(-6)}`,
+            voucherNumber: generateVoucherNumber(this.transactions().map((t) => t.voucherNumber)),
             type: 'Income',
             category: 'تحصيل فواتير مبيعات',
             amount: Number(invoice.paidAmount),
@@ -270,7 +338,9 @@ export class ErpStoreService {
     amountToPay: number,
     paymentMethod: PaymentMethod,
   ): Observable<Invoice> {
-    const newPaid = Math.min(invoice.totalAmount, Number(invoice.paidAmount) + Number(amountToPay));
+    const remaining = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount));
+    const effectivePay = Math.min(remaining, Math.max(0, Number(amountToPay)));
+    const newPaid = Math.min(invoice.totalAmount, Number(invoice.paidAmount) + effectivePay);
     const newStatus = newPaid >= invoice.totalAmount ? 'Paid' : 'Partial';
 
     return this.api
@@ -286,37 +356,90 @@ export class ErpStoreService {
           const tasks: Observable<unknown>[] = [];
 
           const customer = this.customers().find((c) => c.id === invoice.customerId);
-          if (customer?.id) {
+          if (customer?.id && effectivePay > 0) {
             tasks.push(
               this.updateCustomer(customer.id, {
-                balance: Math.max(0, Number(customer.balance || 0) - Number(amountToPay)),
+                balance: Math.max(0, Number(customer.balance || 0) - effectivePay),
               }),
             );
           }
 
-          tasks.push(
-            this.addTransaction({
-              voucherNumber: `VCH-${Date.now().toString().slice(-6)}`,
-              type: 'Income',
-              category: 'تحصيل فواتير مبيعات',
-              amount: Number(amountToPay),
-              date: new Date().toISOString().slice(0, 10),
-              paymentMethod,
-              partyName: invoice.customerName,
-              reference: invoice.invoiceNumber,
-              description: `سداد دفعة مستحقة للفاتورة ${invoice.invoiceNumber}`,
-            }),
-          );
+          if (effectivePay > 0) {
+            tasks.push(
+              this.addTransaction({
+                voucherNumber: generateVoucherNumber(
+                  this.transactions().map((t) => t.voucherNumber),
+                ),
+                type: 'Income',
+                category: 'تحصيل فواتير مبيعات',
+                amount: effectivePay,
+                date: new Date().toISOString().slice(0, 10),
+                paymentMethod,
+                partyName: invoice.customerName,
+                reference: invoice.invoiceNumber,
+                description: `سداد دفعة مستحقة للفاتورة ${invoice.invoiceNumber}`,
+              }),
+            );
+          }
 
-          return forkJoin(tasks).pipe(switchMap(() => of(updated)));
+          return tasks.length > 0
+            ? forkJoin(tasks).pipe(switchMap(() => of(updated)))
+            : of(updated);
         }),
       );
   }
 
   deleteInvoice(id: string): Observable<void> {
-    return this.api
-      .delete('invoices', id)
-      .pipe(tap(() => this.invoices.update((list) => list.filter((i) => i.id !== id))));
+    const invoice = this.invoices().find((i) => i.id === id);
+
+    return this.api.delete('invoices', id).pipe(
+      tap(() => this.invoices.update((list) => list.filter((i) => i.id !== id))),
+      switchMap(() => {
+        if (!invoice || invoice.status === 'Cancelled') {
+          return of(void 0);
+        }
+
+        const reversals: Observable<unknown>[] = [];
+
+        // 1. Restore aggregated stock per distinct productId
+        const aggregatedItems = aggregateItemQuantities(invoice.items);
+        for (const [productId, info] of aggregatedItems.entries()) {
+          const product = this.products().find((p) => p.id === productId);
+          if (product?.id) {
+            reversals.push(
+              this.updateProduct(product.id, {
+                stock: Number(product.stock) + info.quantity,
+              }),
+            );
+          }
+        }
+
+        // 2. Subtract unpaid receivable balance from customer
+        const unpaid = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount));
+        if (unpaid > 0 && invoice.customerId) {
+          const customer = this.customers().find((c) => c.id === invoice.customerId);
+          if (customer?.id) {
+            reversals.push(
+              this.updateCustomer(customer.id, {
+                balance: Math.max(0, Number(customer.balance || 0) - unpaid),
+              }),
+            );
+          }
+        }
+
+        // 3. Remove linked income receipt vouchers
+        const linkedTransactions = this.transactions().filter(
+          (t) => t.id && t.type === 'Income' && t.reference === invoice.invoiceNumber,
+        );
+        for (const trx of linkedTransactions) {
+          reversals.push(this.deleteTransaction(trx.id!));
+        }
+
+        return reversals.length > 0
+          ? forkJoin(reversals).pipe(switchMap(() => of(void 0)))
+          : of(void 0);
+      }),
+    );
   }
 
   /* ==================== Purchases (Synchronized with Stock, Supplier Balance & Treasury) ==================== */
@@ -329,16 +452,17 @@ export class ErpStoreService {
       switchMap((created) => {
         const sideEffects: Observable<unknown>[] = [];
 
-        // 1. Increase stock if status is Received
+        // 1. Increase aggregated stock if status is Received
         if (purchase.status === 'Received') {
-          for (const item of purchase.items) {
-            const product = this.products().find((p) => p.id === item.productId);
+          const aggregatedItems = aggregateItemQuantities(purchase.items);
+          for (const [productId, info] of aggregatedItems.entries()) {
+            const product = this.products().find((p) => p.id === productId);
             if (product?.id) {
-              const newStock = Number(product.stock) + Number(item.quantity);
+              const newStock = Number(product.stock) + info.quantity;
               sideEffects.push(
                 this.updateProduct(product.id, {
                   stock: newStock,
-                  costPrice: Number(item.unitCost) || product.costPrice,
+                  costPrice: info.unitCost ?? product.costPrice,
                 }),
               );
             }
@@ -362,7 +486,7 @@ export class ErpStoreService {
         if (Number(purchase.paidAmount) > 0) {
           sideEffects.push(
             this.addTransaction({
-              voucherNumber: `VCH-${Date.now().toString().slice(-6)}`,
+              voucherNumber: generateVoucherNumber(this.transactions().map((t) => t.voucherNumber)),
               type: 'Expense',
               category: 'مشتريات وتوريدات مخزنية',
               amount: Number(purchase.paidAmount),
@@ -389,12 +513,13 @@ export class ErpStoreService {
       ),
       switchMap((updated) => {
         const tasks: Observable<unknown>[] = [];
-        for (const item of purchase.items) {
-          const product = this.products().find((p) => p.id === item.productId);
+        const aggregatedItems = aggregateItemQuantities(purchase.items);
+        for (const [productId, info] of aggregatedItems.entries()) {
+          const product = this.products().find((p) => p.id === productId);
           if (product?.id) {
             tasks.push(
               this.updateProduct(product.id, {
-                stock: Number(product.stock) + Number(item.quantity),
+                stock: Number(product.stock) + info.quantity,
               }),
             );
           }
@@ -405,9 +530,58 @@ export class ErpStoreService {
   }
 
   deletePurchase(id: string): Observable<void> {
-    return this.api
-      .delete('purchases', id)
-      .pipe(tap(() => this.purchases.update((list) => list.filter((p) => p.id !== id))));
+    const purchase = this.purchases().find((p) => p.id === id);
+
+    return this.api.delete('purchases', id).pipe(
+      tap(() => this.purchases.update((list) => list.filter((p) => p.id !== id))),
+      switchMap(() => {
+        if (!purchase || purchase.status === 'Cancelled') {
+          return of(void 0);
+        }
+
+        const reversals: Observable<unknown>[] = [];
+
+        // 1. Deduct aggregated stock if purchase was Received
+        if (purchase.status === 'Received') {
+          const aggregatedItems = aggregateItemQuantities(purchase.items);
+          for (const [productId, info] of aggregatedItems.entries()) {
+            const product = this.products().find((p) => p.id === productId);
+            if (product?.id) {
+              reversals.push(
+                this.updateProduct(product.id, {
+                  stock: Math.max(0, Number(product.stock) - info.quantity),
+                }),
+              );
+            }
+          }
+        }
+
+        // 2. Subtract unpaid payable balance from supplier
+        const unpaid = Math.max(0, Number(purchase.totalAmount) - Number(purchase.paidAmount));
+        if (unpaid > 0 && purchase.supplierId) {
+          const supplier = this.suppliers().find((s) => s.id === purchase.supplierId);
+          if (supplier?.id) {
+            reversals.push(
+              this.updateSupplier(supplier.id, {
+                balance: Math.max(0, Number(supplier.balance || 0) - unpaid),
+              }),
+            );
+          }
+        }
+
+        // 3. Remove linked expense vouchers
+        const linkedTransactions = this.transactions().filter(
+          (t) => t.id && t.type === 'Expense' && t.reference === purchase.purchaseNumber,
+        );
+        for (const trx of linkedTransactions) {
+          reversals.push(this.deleteTransaction(trx.id!));
+        }
+
+        return reversals.length > 0
+          ? forkJoin(reversals).pipe(switchMap(() => of(void 0)))
+          : of(void 0);
+      }),
+    );
   }
 
   /* ==================== Financial Transactions CRUD ==================== */

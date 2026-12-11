@@ -579,7 +579,14 @@
     <button type="button" class="btn btn-outline" (click)="quickCustomerModal.set(false)">
       إلغاء
     </button>
-    <button type="button" class="btn btn-gold" (click)="saveQuickCustomer()">حفظ العميل</button>
+    <button
+      type="button"
+      class="btn btn-gold"
+      [disabled]="isSaving()"
+      (click)="saveQuickCustomer()"
+    >
+      {{ isSaving() ? 'جاري الحفظ...' : 'حفظ العميل' }}
+    </button>
   </div>
 </app-modal>
 
@@ -638,6 +645,8 @@
     <button type="button" class="btn btn-outline" (click)="quickVoucherModal.set(false)">
       إلغاء
     </button>
-    <button type="button" class="btn btn-gold" (click)="saveQuickVoucher()">اعتماد السند</button>
+    <button type="button" class="btn btn-gold" [disabled]="isSaving()" (click)="saveQuickVoucher()">
+      {{ isSaving() ? 'جاري الحفظ...' : 'اعتماد السند' }}
+    </button>
   </div>
 </app-modal>

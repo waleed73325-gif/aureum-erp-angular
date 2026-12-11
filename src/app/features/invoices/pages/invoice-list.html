@@ -481,8 +481,8 @@
     <button type="button" class="btn btn-outline" (click)="createModalOpen.set(false)">
       إلغاء
     </button>
-    <button type="button" class="btn btn-gold" (click)="submitInvoice()">
-      اعتماد وإصدار الفاتورة
+    <button type="button" class="btn btn-gold" [disabled]="isSaving()" (click)="submitInvoice()">
+      {{ isSaving() ? 'جاري الإصدار...' : 'اعتماد وإصدار الفاتورة' }}
     </button>
   </div>
 </app-modal>
@@ -677,8 +677,13 @@
     <button type="button" class="btn btn-outline" (click)="paymentModalOpen.set(false)">
       إلغاء
     </button>
-    <button type="button" class="btn btn-gold" (click)="confirmRecordPayment()">
-      اعتماد التحصيل
+    <button
+      type="button"
+      class="btn btn-gold"
+      [disabled]="isSaving()"
+      (click)="confirmRecordPayment()"
+    >
+      {{ isSaving() ? 'جاري التحصيل...' : 'اعتماد التحصيل' }}
     </button>
   </div>
 </app-modal>

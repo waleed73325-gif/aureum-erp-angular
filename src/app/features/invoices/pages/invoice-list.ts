@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { finalize } from 'rxjs';
 import {
   Invoice,
   InvoiceItem,
@@ -9,6 +10,7 @@ import {
 } from '../../../core/models/erp.models';
 import { ErpStoreService } from '../../../core/services/erp-store.service';
 import { PermissionService } from '../../../core/services/permission.service';
+import { nextSequenceCode } from '../../../core/utils/erp-sequence.util';
 import { DialogService } from '../../../shared/services/dialog.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { ModalDialog } from '../../../shared/components/modal-dialog/modal-dialog';
@@ -36,6 +38,7 @@ export class InvoiceList {
   readonly createModalOpen = signal<boolean>(false);
   readonly previewModalOpen = signal<boolean>(false);
   readonly paymentModalOpen = signal<boolean>(false);
+  readonly isSaving = signal<boolean>(false);
 
   readonly selectedInvoice = signal<Invoice | null>(null);
 
@@ -82,8 +85,11 @@ export class InvoiceList {
   });
 
   readonly paginatedInvoices = computed(() => {
-    const start = (this.currentPage() - 1) * this.pageSize;
-    return this.filteredInvoices().slice(start, start + this.pageSize);
+    const list = this.filteredInvoices();
+    const totalPages = Math.max(1, Math.ceil(list.length / this.pageSize));
+    const safePage = Math.min(Math.max(1, this.currentPage()), totalPages);
+    const start = (safePage - 1) * this.pageSize;
+    return list.slice(start, start + this.pageSize);
   });
 
   /* Computed Totals for Draft Invoice */
@@ -103,12 +109,18 @@ export class InvoiceList {
   });
 
   openCreateDialog(): void {
+    if (!this.perms.can('invoices.create')) return;
     const prefix = this.store.settings().invoicePrefix || 'INV-2026-';
-    const nextIdx = String(this.store.invoices().length + 1).padStart(3, '0');
+    const nextCode = nextSequenceCode(
+      this.store.invoices().map((i) => i.invoiceNumber),
+      prefix,
+      3,
+      1,
+    );
     const firstCust = this.store.customers()[0];
     const firstProd = this.store.products()[0];
 
-    this.draftNumber.set(`${prefix}${nextIdx}`);
+    this.draftNumber.set(nextCode);
     this.draftCustomerId.set(firstCust?.id || '');
     this.draftDate.set(new Date().toISOString().slice(0, 10));
     this.draftDueDate.set(new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10));
@@ -204,11 +216,21 @@ export class InvoiceList {
   }
 
   async submitInvoice(): Promise<void> {
-    if (!this.perms.can('invoices.create')) return;
+    if (!this.perms.can('invoices.create') || this.isSaving()) return;
     if (!this.draftCustomerId() || this.draftItems().length === 0) {
       await this.dialog.alert(
         'بيانات الفاتورة غير مكتملة',
         'يرجى اختيار العميل وإضافة صنف واحد على الأقل إلى بنود الفاتورة.',
+        'warning',
+      );
+      return;
+    }
+
+    const stockCheck = this.store.validateInvoiceStock(this.draftItems());
+    if (!stockCheck.valid) {
+      await this.dialog.alert(
+        'الكمية المطلوبة غير متوفرة',
+        stockCheck.errors.join(' | '),
         'warning',
       );
       return;
@@ -239,15 +261,19 @@ export class InvoiceList {
       notes: this.draftNotes(),
     };
 
-    this.store.createInvoice(payload, this.draftPaymentMethod()).subscribe({
-      next: (created) => {
-        this.createModalOpen.set(false);
-        this.toast.success(
-          'تم إصدار الفاتورة بنجاح',
-          `تم خصم الكميات من المخزون وتحديث الخزينة للفاتورة ${created.invoiceNumber}`,
-        );
-      },
-    });
+    this.isSaving.set(true);
+    this.store
+      .createInvoice(payload, this.draftPaymentMethod())
+      .pipe(finalize(() => this.isSaving.set(false)))
+      .subscribe({
+        next: (created) => {
+          this.createModalOpen.set(false);
+          this.toast.success(
+            'تم إصدار الفاتورة بنجاح',
+            `تم خصم الكميات من المخزون وتحديث الخزينة للفاتورة ${created.invoiceNumber}`,
+          );
+        },
+      });
   }
 
   openPreview(invoice: Invoice): void {
@@ -268,28 +294,33 @@ export class InvoiceList {
   }
 
   confirmRecordPayment(): void {
-    if (!this.perms.can('invoices.collect')) return;
+    if (!this.perms.can('invoices.collect') || this.isSaving()) return;
     const inv = this.selectedInvoice();
-    const amt = Number(this.payAmount() || 0);
+    const remaining = inv ? Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)) : 0;
+    const amt = Math.min(remaining, Number(this.payAmount() || 0));
     if (!inv?.id || amt <= 0) return;
 
-    this.store.recordInvoicePayment(inv, amt, this.payMethod()).subscribe({
-      next: () => {
-        this.paymentModalOpen.set(false);
-        this.toast.success(
-          'تم تسجيل الدفعة وسند القبض',
-          `تم تحصيل ${amt} ${this.store.currency()} بنجاح`,
-        );
-      },
-    });
+    this.isSaving.set(true);
+    this.store
+      .recordInvoicePayment(inv, amt, this.payMethod())
+      .pipe(finalize(() => this.isSaving.set(false)))
+      .subscribe({
+        next: () => {
+          this.paymentModalOpen.set(false);
+          this.toast.success(
+            'تم تسجيل الدفعة وسند القبض',
+            `تم تحصيل ${amt} ${this.store.currency()} بنجاح`,
+          );
+        },
+      });
   }
 
   async confirmDelete(invoice: Invoice): Promise<void> {
     if (!invoice.id || !this.perms.can('invoices.delete')) return;
     const ok = await this.dialog.confirm({
-      title: 'تأكيد حذف الفاتورة',
-      message: `هل أنت متأكد من حذف الفاتورة رقم "${invoice.invoiceNumber}" الخاصة بالعميل "${invoice.customerName}"؟`,
-      confirmText: 'حذف الفاتورة',
+      title: 'تأكيد حذف الفاتورة وعكس قيودها',
+      message: `هل أنت متأكد من حذف الفاتورة رقم "${invoice.invoiceNumber}" الخاصة بالعميل "${invoice.customerName}"؟ سيتم استرجاع الكميات للمخزون وعكس ذمة العميل وسندات القبض المرتبطة تلقائياً.`,
+      confirmText: 'حذف الفاتورة وعكس الأثر',
       cancelText: 'تراجع',
       variant: 'danger',
     });

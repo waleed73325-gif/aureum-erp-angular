@@ -2,9 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { ErpStoreService } from '../../core/services/erp-store.service';
 import { PermissionService } from '../../core/services/permission.service';
+import { generateVoucherNumber, nextSequenceCode } from '../../core/utils/erp-sequence.util';
 import { ToastService } from '../../shared/services/toast.service';
 import { ModalDialog } from '../../shared/components/modal-dialog/modal-dialog';
 import { PaymentMethod, TransactionType } from '../../core/models/erp.models';
@@ -26,6 +28,7 @@ export class Dashboard {
 
   readonly quickCustomerModal = signal<boolean>(false);
   readonly quickVoucherModal = signal<boolean>(false);
+  readonly isSaving = signal<boolean>(false);
 
   readonly roleWorkspaceLabel = computed(() => {
     switch (this.auth.currentRole()) {
@@ -142,18 +145,24 @@ export class Dashboard {
   });
 
   saveQuickCustomer(): void {
-    if (!this.perms.can('customers.write')) return;
+    if (!this.perms.can('customers.write') || this.isSaving()) return;
     if (this.quickCustomerForm.invalid) {
       this.quickCustomerForm.markAllAsTouched();
       return;
     }
 
     const raw = this.quickCustomerForm.getRawValue();
-    const nextNum = this.store.customers().length + 1;
+    const nextCode = nextSequenceCode(
+      this.store.customers().map((c) => c.code),
+      'CUS-',
+      3,
+      1,
+    );
 
+    this.isSaving.set(true);
     this.store
       .addCustomer({
-        code: `CUS-00${nextNum}`,
+        code: nextCode,
         name: raw.name,
         company: raw.company,
         phone: raw.phone,
@@ -163,6 +172,7 @@ export class Dashboard {
         status: 'Active',
         createdAt: new Date().toISOString().slice(0, 10),
       })
+      .pipe(finalize(() => this.isSaving.set(false)))
       .subscribe({
         next: () => {
           this.quickCustomerModal.set(false);
@@ -173,16 +183,17 @@ export class Dashboard {
   }
 
   saveQuickVoucher(): void {
-    if (!this.perms.can('finance.write')) return;
+    if (!this.perms.can('finance.write') || this.isSaving()) return;
     if (this.quickVoucherForm.invalid) {
       this.quickVoucherForm.markAllAsTouched();
       return;
     }
 
     const raw = this.quickVoucherForm.getRawValue();
+    this.isSaving.set(true);
     this.store
       .addTransaction({
-        voucherNumber: `VCH-${Date.now().toString().slice(-6)}`,
+        voucherNumber: generateVoucherNumber(this.store.transactions().map((t) => t.voucherNumber)),
         type: raw.type,
         category: raw.category,
         amount: Number(raw.amount),
@@ -191,6 +202,7 @@ export class Dashboard {
         partyName: raw.partyName,
         description: raw.description,
       })
+      .pipe(finalize(() => this.isSaving.set(false)))
       .subscribe({
         next: () => {
           this.quickVoucherModal.set(false);

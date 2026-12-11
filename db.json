@@ -123,7 +123,7 @@
       "company": "الأفق التقني للحاسبات",
       "category": "أجهزة وحواسيب",
       "city": "الرياض",
-      "balance": 4500,
+      "balance": 2000,
       "status": "Active"
     },
     {
@@ -185,7 +185,7 @@
       "unit": "جهاز",
       "costPrice": 3100,
       "sellingPrice": 3850,
-      "stock": 18,
+      "stock": 17,
       "minStock": 5,
       "status": "Active"
     },
@@ -354,6 +354,32 @@
       "paidAmount": 0,
       "status": "Pending",
       "notes": "فاتورة آجلة"
+    },
+    {
+      "invoiceNumber": "INV-2026-005",
+      "customerId": "1",
+      "customerName": "أحمد محمد",
+      "date": "2026-12-11",
+      "dueDate": "2026-12-26",
+      "items": [
+        {
+          "productId": "1",
+          "productName": "لابتوب Dell Latitude 5540 للأعمال",
+          "sku": "PRD-1001",
+          "quantity": 1,
+          "unitPrice": 3850,
+          "total": 3850
+        }
+      ],
+      "subtotal": 3850,
+      "discount": 0,
+      "taxRate": 15,
+      "taxAmount": 577.5,
+      "totalAmount": 4427.5,
+      "paidAmount": 4427.5,
+      "status": "Paid",
+      "notes": "",
+      "id": "MqVGAF6nI7c"
     }
   ],
   "purchases": [
@@ -452,6 +478,18 @@
       "partyName": "شركة الشحن السريع",
       "reference": "SHP-994",
       "description": "مصاريف نقل وشحن بضائع العملاء"
+    },
+    {
+      "voucherNumber": "VCH-2026-105",
+      "type": "Income",
+      "category": "تحصيل فواتير مبيعات",
+      "amount": 4427.5,
+      "date": "2026-12-11",
+      "paymentMethod": "تحويل بنكي",
+      "partyName": "أحمد محمد",
+      "reference": "INV-2026-005",
+      "description": "تحصيل دفعة على فاتورة مبيعات رقم INV-2026-005",
+      "id": "q95NDwOkdCA"
     }
   ],
   "employees": [

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output } from '@angular/core';
 
 @Component({
   selector: 'app-pagination',
@@ -16,8 +16,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
           <button
             type="button"
             class="page-btn"
-            [disabled]="currentPage() <= 1"
-            (click)="pageChange.emit(currentPage() - 1)"
+            [disabled]="safeCurrentPage() <= 1"
+            (click)="pageChange.emit(safeCurrentPage() - 1)"
           >
             السابق
           </button>
@@ -26,7 +26,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
             <button
               type="button"
               class="page-btn"
-              [class.active]="p === currentPage()"
+              [class.active]="p === safeCurrentPage()"
               (click)="pageChange.emit(p)"
             >
               {{ p }}
@@ -36,8 +36,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
           <button
             type="button"
             class="page-btn"
-            [disabled]="currentPage() >= totalPages()"
-            (click)="pageChange.emit(currentPage() + 1)"
+            [disabled]="safeCurrentPage() >= totalPages()"
+            (click)="pageChange.emit(safeCurrentPage() + 1)"
           >
             التالي
           </button>
@@ -112,16 +112,32 @@ export class Pagination {
 
   readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalItems() / this.pageSize())));
 
+  readonly safeCurrentPage = computed(() =>
+    Math.min(Math.max(1, this.currentPage()), this.totalPages()),
+  );
+
   readonly startItem = computed(() =>
-    this.totalItems() === 0 ? 0 : (this.currentPage() - 1) * this.pageSize() + 1,
+    this.totalItems() === 0 ? 0 : (this.safeCurrentPage() - 1) * this.pageSize() + 1,
   );
 
   readonly endItem = computed(() =>
-    Math.min(this.currentPage() * this.pageSize(), this.totalItems()),
+    Math.min(this.safeCurrentPage() * this.pageSize(), this.totalItems()),
   );
 
   readonly pages = computed(() => {
     const total = this.totalPages();
     return Array.from({ length: total }, (_, idx) => idx + 1);
   });
+
+  constructor() {
+    effect(() => {
+      const current = this.currentPage();
+      const maxPage = this.totalPages();
+      if (current > maxPage) {
+        this.pageChange.emit(maxPage);
+      } else if (current < 1) {
+        this.pageChange.emit(1);
+      }
+    });
+  }
 }

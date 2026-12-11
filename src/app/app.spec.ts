@@ -1,18 +1,34 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { environment } from '../environments/environment';
 import { App } from './app';
 import { AuthService } from './core/services/auth.service';
+import { ErpStoreService } from './core/services/erp-store.service';
 import { PermissionService } from './core/services/permission.service';
+import { aggregateItemQuantities, nextSequenceCode } from './core/utils/erp-sequence.util';
+import { CustomerList } from './features/customers/pages/customer-list';
+import { Pagination } from './shared/components/pagination/pagination';
 import { DialogService } from './shared/services/dialog.service';
 import { ToastService } from './shared/services/toast.service';
 
-describe('Aureum Mini ERP Core & RBAC', () => {
+describe('Aureum Mini ERP Core, Sync & RBAC', () => {
+  let httpMock: HttpTestingController;
+
   beforeEach(async () => {
+    localStorage.clear();
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter([]), provideHttpClient()],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+    localStorage.clear();
   });
 
   it('should create the root ERP application', () => {
@@ -122,5 +138,274 @@ describe('Aureum Mini ERP Core & RBAC', () => {
     expect(perms.can('inventory.write')).toBe(true);
     expect(perms.can('purchases.receive')).toBe(true);
     expect(perms.can('inventory.delete')).toBe(false);
+  });
+
+  it('should generate collision-free sequence codes after deletions and merge duplicate line items', () => {
+    // Deleted CUS-002 from 1..4 should still produce CUS-005 (not CUS-004)
+    expect(nextSequenceCode(['CUS-001', 'CUS-003', 'CUS-004'], 'CUS-', 3, 1)).toBe('CUS-005');
+    // >= 10 should format as CUS-010 (not CUS-0010)
+    expect(nextSequenceCode(['CUS-009'], 'CUS-', 3, 1)).toBe('CUS-010');
+
+    const aggregated = aggregateItemQuantities([
+      { productId: 'p1', quantity: 2 },
+      { productId: 'p2', quantity: 1 },
+      { productId: 'p1', quantity: 3 },
+    ]);
+    expect(aggregated.get('p1')?.quantity).toBe(5);
+    expect(aggregated.get('p2')?.quantity).toBe(1);
+  });
+
+  it('should reject an orphan demo_token without a valid stored user and never elevate to admin', () => {
+    TestBed.resetTestingModule();
+    localStorage.setItem('demo_token', 'forged-token');
+
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    const auth = TestBed.inject(AuthService);
+
+    expect(auth.currentUser()).toBeNull();
+    expect(auth.isLoggedIn()).toBe(false);
+    expect(localStorage.getItem('demo_token')).toBeNull();
+  });
+
+  it('should load only role-authorized resources in ErpStoreService.loadAll()', () => {
+    const auth = TestBed.inject(AuthService);
+    const store = TestBed.inject(ErpStoreService);
+
+    auth.currentUser.set({
+      id: '3',
+      username: 'sales',
+      fullName: 'سارة العتيبي',
+      role: 'مسؤول مبيعات',
+      email: 'sales@aureum-erp.com',
+      phone: '770000022',
+      status: 'Active',
+    });
+
+    store.loadAll(true);
+
+    // Allowed endpoints for sales rep
+    httpMock.expectOne(`${environment.apiUrl}/settings`).flush({
+      companyName: 'مجموعة أوريوم التجارية',
+      companyTagline: '',
+      taxNumber: '',
+      crNumber: '',
+      currency: 'ر.س',
+      vatRate: 15,
+      phone: '',
+      email: '',
+      address: '',
+      invoicePrefix: 'INV-2026-',
+      purchasePrefix: 'PO-2026-',
+    });
+    httpMock.expectOne(`${environment.apiUrl}/customers`).flush([]);
+    httpMock.expectOne(`${environment.apiUrl}/categories`).flush([]);
+    httpMock.expectOne(`${environment.apiUrl}/products`).flush([]);
+    httpMock.expectOne(`${environment.apiUrl}/invoices`).flush([]);
+
+    // Forbidden endpoints for sales rep MUST NOT be requested
+    httpMock.expectNone(`${environment.apiUrl}/users`);
+    httpMock.expectNone(`${environment.apiUrl}/employees`);
+    httpMock.expectNone(`${environment.apiUrl}/transactions`);
+    httpMock.expectNone(`${environment.apiUrl}/suppliers`);
+    httpMock.expectNone(`${environment.apiUrl}/purchases`);
+
+    expect(store.initialized()).toBe(true);
+  });
+
+  it('should validate aggregate stock and reverse stock, customer balance, and vouchers on invoice deletion', () => {
+    const store = TestBed.inject(ErpStoreService);
+
+    store.products.set([
+      {
+        id: 'p1',
+        sku: 'PRD-1001',
+        name: 'لابتوب أعمال',
+        categoryId: '1',
+        categoryName: 'حواسيب',
+        unit: 'جهاز',
+        costPrice: 1000,
+        sellingPrice: 1500,
+        stock: 5,
+        minStock: 2,
+        status: 'Active',
+      },
+    ]);
+    store.customers.set([
+      {
+        id: 'c1',
+        code: 'CUS-001',
+        name: 'أحمد محمد',
+        email: 'a@example.com',
+        phone: '770000001',
+        company: 'شركة النور',
+        city: 'الرياض',
+        balance: 0,
+        status: 'Active',
+      },
+    ]);
+
+    // Validate duplicate lines totaling 6 > 5 stock
+    const invalidCheck = store.validateInvoiceStock([
+      {
+        productId: 'p1',
+        productName: 'لابتوب أعمال',
+        sku: 'PRD-1001',
+        quantity: 3,
+        unitPrice: 1500,
+        total: 4500,
+      },
+      {
+        productId: 'p1',
+        productName: 'لابتوب أعمال',
+        sku: 'PRD-1001',
+        quantity: 3,
+        unitPrice: 1500,
+        total: 4500,
+      },
+    ]);
+    expect(invalidCheck.valid).toBe(false);
+    expect(invalidCheck.errors.length).toBe(1);
+
+    // Create invoice with duplicate lines totaling 4 (2 + 2), partial payment (1000 of 6000)
+    store
+      .createInvoice({
+        invoiceNumber: 'INV-2026-010',
+        customerId: 'c1',
+        customerName: 'أحمد محمد',
+        date: '2026-12-11',
+        dueDate: '2026-12-26',
+        items: [
+          {
+            productId: 'p1',
+            productName: 'لابتوب أعمال',
+            sku: 'PRD-1001',
+            quantity: 2,
+            unitPrice: 1500,
+            total: 3000,
+          },
+          {
+            productId: 'p1',
+            productName: 'لابتوب أعمال',
+            sku: 'PRD-1001',
+            quantity: 2,
+            unitPrice: 1500,
+            total: 3000,
+          },
+        ],
+        subtotal: 6000,
+        discount: 0,
+        taxRate: 0,
+        taxAmount: 0,
+        totalAmount: 6000,
+        paidAmount: 1000,
+        status: 'Partial',
+      })
+      .subscribe();
+
+    const postInv = httpMock.expectOne(`${environment.apiUrl}/invoices`);
+    postInv.flush({ ...postInv.request.body, id: 'inv-10' });
+
+    // Exactly ONE PATCH to products/p1 deducting 4 -> stock becomes 1
+    const patchProd = httpMock.expectOne(`${environment.apiUrl}/products/p1`);
+    expect(patchProd.request.body).toEqual({ stock: 1 });
+    patchProd.flush({ ...store.products()[0], stock: 1 });
+
+    // Unpaid 5000 added to customer balance
+    const patchCust = httpMock.expectOne(`${environment.apiUrl}/customers/c1`);
+    expect(patchCust.request.body).toEqual({ balance: 5000 });
+    patchCust.flush({ ...store.customers()[0], balance: 5000 });
+
+    // Receipt voucher created for 1000
+    const postTrx = httpMock.expectOne(`${environment.apiUrl}/transactions`);
+    expect(postTrx.request.body.reference).toBe('INV-2026-010');
+    expect(postTrx.request.body.amount).toBe(1000);
+    postTrx.flush({ ...postTrx.request.body, id: 'trx-10' });
+
+    expect(store.products()[0].stock).toBe(1);
+    expect(store.customers()[0].balance).toBe(5000);
+    expect(store.transactions().length).toBe(1);
+
+    // Now delete the invoice -> must restore stock to 5, customer balance to 0, and delete voucher trx-10
+    store.deleteInvoice('inv-10').subscribe();
+
+    const delInv = httpMock.expectOne(`${environment.apiUrl}/invoices/inv-10`);
+    expect(delInv.request.method).toBe('DELETE');
+    delInv.flush(null);
+
+    const restoreProd = httpMock.expectOne(`${environment.apiUrl}/products/p1`);
+    expect(restoreProd.request.body).toEqual({ stock: 5 });
+    restoreProd.flush({ ...store.products()[0], stock: 5 });
+
+    const restoreCust = httpMock.expectOne(`${environment.apiUrl}/customers/c1`);
+    expect(restoreCust.request.body).toEqual({ balance: 0 });
+    restoreCust.flush({ ...store.customers()[0], balance: 0 });
+
+    const delTrx = httpMock.expectOne(`${environment.apiUrl}/transactions/trx-10`);
+    expect(delTrx.request.method).toBe('DELETE');
+    delTrx.flush(null);
+
+    expect(store.products()[0].stock).toBe(5);
+    expect(store.customers()[0].balance).toBe(0);
+    expect(store.transactions().length).toBe(0);
+  });
+
+  it('should automatically clamp Pagination back to previous page when last item on page is deleted', () => {
+    const fixture = TestBed.createComponent(Pagination);
+    fixture.componentRef.setInput('currentPage', 2);
+    fixture.componentRef.setInput('totalItems', 8);
+    fixture.componentRef.setInput('pageSize', 7);
+
+    const emittedPages: number[] = [];
+    fixture.componentInstance.pageChange.subscribe((p) => emittedPages.push(p));
+
+    fixture.detectChanges();
+    expect(emittedPages).toEqual([]);
+
+    // Delete the 8th item -> totalItems becomes 7 -> maxPage becomes 1
+    fixture.componentRef.setInput('totalItems', 7);
+    fixture.detectChanges();
+
+    expect(emittedPages).toEqual([1]);
+  });
+
+  it('should prevent double submission with isSaving signal while save request is pending', () => {
+    const auth = TestBed.inject(AuthService);
+    auth.currentUser.set({
+      id: '1',
+      username: 'admin',
+      fullName: 'وليد الشرعبي',
+      role: 'مدير النظام',
+      email: 'admin@aureum-erp.com',
+      phone: '770000001',
+      status: 'Active',
+    });
+
+    const fixture = TestBed.createComponent(CustomerList);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.openAddDialog();
+    component.customerForm.patchValue({
+      name: 'عميل تجريبي',
+      company: 'شركة الاختبار',
+      phone: '0500000001',
+      email: 'test@example.com',
+      city: 'الرياض',
+    });
+
+    // Double click rapidly before response returns
+    component.saveCustomer();
+    component.saveCustomer();
+
+    expect(component.isSaving()).toBe(true);
+    const req = httpMock.expectOne(`${environment.apiUrl}/customers`);
+    expect(req.request.method).toBe('POST');
+
+    req.flush({ ...req.request.body, id: 'cust-new' });
+    expect(component.isSaving()).toBe(false);
+    expect(component.formModalOpen()).toBe(false);
   });
 });

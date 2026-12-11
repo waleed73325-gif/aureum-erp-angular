@@ -414,8 +414,8 @@
 
   <div modal-footer>
     <button type="button" class="btn btn-outline" (click)="formModalOpen.set(false)">إلغاء</button>
-    <button type="button" class="btn btn-gold" (click)="saveCustomer()">
-      {{ editingId() ? 'حفظ التعديلات' : 'اعتماد وإضافة العميل' }}
+    <button type="button" class="btn btn-gold" [disabled]="isSaving()" (click)="saveCustomer()">
+      {{ isSaving() ? 'جاري الحفظ...' : editingId() ? 'حفظ التعديلات' : 'اعتماد وإضافة العميل' }}
     </button>
   </div>
 </app-modal>

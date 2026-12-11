@@ -1,0 +1,31 @@
+.stock-adjust-banner {
+  background: var(--gold-50);
+  border: 1px solid var(--gold-200);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  strong {
+    font-size: 16px;
+    color: var(--obsidian-900);
+  }
+}
+
+.adjust-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.category-add-form {
+  margin-bottom: 18px;
+}
+
+.category-submit-row {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+}

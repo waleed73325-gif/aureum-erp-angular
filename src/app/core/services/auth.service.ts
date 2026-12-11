@@ -61,11 +61,25 @@ export class AuthService {
   private readStoredUser(): User | null {
     const raw = localStorage.getItem(USER_KEY);
     if (!raw) {
-      return localStorage.getItem(TOKEN_KEY) ? FALLBACK_USERS[0] : null;
+      localStorage.removeItem(TOKEN_KEY);
+      return null;
     }
     try {
-      return JSON.parse(raw) as User;
+      const parsed = JSON.parse(raw) as Partial<User> | null;
+      if (
+        parsed &&
+        typeof parsed.username === 'string' &&
+        typeof parsed.role === 'string' &&
+        parsed.status === 'Active'
+      ) {
+        return parsed as User;
+      }
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      return null;
     } catch {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
       return null;
     }
   }
@@ -91,16 +105,20 @@ export class AuthService {
         return { success: true };
       }),
       catchError(() => {
-        const offlineMatch = FALLBACK_USERS.find(
-          (u) => u.username.toLowerCase() === trimmedUser.toLowerCase() && password === '123456',
-        );
-        if (offlineMatch) {
-          this.persistSession(offlineMatch);
-          return of({ success: true });
+        if (!environment.production) {
+          const offlineMatch = FALLBACK_USERS.find(
+            (u) => u.username.toLowerCase() === trimmedUser.toLowerCase() && password === '123456',
+          );
+          if (offlineMatch) {
+            this.persistSession(offlineMatch);
+            return of({ success: true });
+          }
         }
         return of({
           success: false,
-          message: 'تعذر التحقق من الحساب. تأكد من صحة البيانات أو تشغيل npm run api',
+          message: environment.production
+            ? 'تعذر الاتصال بخادم المصادقة. تأكد من تشغيل الخادم.'
+            : 'تعذر التحقق من الحساب. تأكد من صحة البيانات أو تشغيل npm run api',
         });
       }),
     );

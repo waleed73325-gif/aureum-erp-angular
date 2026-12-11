@@ -217,6 +217,36 @@ export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
         gap: 10px;
         flex-shrink: 0;
       }
+
+      @media print {
+        .modal-backdrop {
+          position: static;
+          inset: auto;
+          background: transparent;
+          backdrop-filter: none;
+          padding: 0;
+          display: block;
+        }
+
+        .modal-window {
+          max-width: 100% !important;
+          max-height: none !important;
+          box-shadow: none;
+          border-radius: 0;
+          overflow: visible;
+        }
+
+        .modal-gold-bar,
+        .modal-header,
+        .modal-footer {
+          display: none !important;
+        }
+
+        .modal-body {
+          padding: 0;
+          overflow: visible;
+        }
+      }
     `,
   ],
 })
