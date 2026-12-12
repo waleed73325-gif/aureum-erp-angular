@@ -204,6 +204,28 @@
                     </svg>
                   </button>
 
+                  @if (perms.can('customers.openingBalance')) {
+                    <button
+                      type="button"
+                      class="btn-icon btn-icon-emerald"
+                      title="اعتماد رصيد افتتاحي موثّق"
+                      (click)="openOpeningBalanceDialog(customer)"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <line x1="12" y1="1" x2="12" y2="23" />
+                        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                      </svg>
+                    </button>
+                  }
+
                   @if (perms.can('customers.write')) {
                     <button
                       type="button"
@@ -397,17 +419,26 @@
       </div>
 
       <div class="form-group col-span-2">
-        <label>الرصيد الافتتاحي / المستحق ({{ store.currency() }})</label>
-        <input type="number" class="form-control" formControlName="balance" min="0" />
-      </div>
-
-      <div class="form-group col-span-2">
         <label>ملاحظات إضافية</label>
         <textarea
           class="form-control"
           formControlName="notes"
           placeholder="شروط الدفع أو ملاحظات التعاقد..."
         ></textarea>
+      </div>
+      <div
+        class="col-span-2"
+        style="
+          font-size: 12.5px;
+          color: var(--text-secondary);
+          background: var(--gold-50);
+          border: 1px solid var(--gold-200);
+          border-radius: 10px;
+          padding: 10px 14px;
+        "
+      >
+        حماية محاسبية: رصيد العميل يُحسب تلقائياً من الفواتير والتحصيلات فقط، ولا يُعدّل يدوياً.
+        لاعتماد رصيد افتتاحي، استخدم إجراء «رصيد افتتاحي موثّق» بصلاحية المحاسب أو المدير.
       </div>
     </div>
   </form>
@@ -498,6 +529,69 @@
   <div modal-footer>
     <button type="button" class="btn btn-gold" (click)="detailsModalOpen.set(false)">
       إغلاق الملف
+    </button>
+  </div>
+</app-modal>
+
+<!-- ==================== Center-Screen Audited Opening Balance ShowDialog ==================== -->
+<app-modal
+  [isOpen]="openingBalanceModalOpen()"
+  title="اعتماد رصيد افتتاحي موثّق للعميل"
+  [subtitle]="selectedCustomer()?.name || ''"
+  size="sm"
+  (closed)="openingBalanceModalOpen.set(false)"
+>
+  @if (selectedCustomer(); as cust) {
+    <div
+      style="
+        background: var(--gold-50);
+        border: 1px solid var(--gold-200);
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-bottom: 14px;
+        display: flex;
+        justify-content: space-between;
+      "
+    >
+      <span>الرصيد المستحق الحالي:</span>
+      <strong>{{ cust.balance | number: '1.0-2' }} {{ store.currency() }}</strong>
+    </div>
+
+    <form [formGroup]="openingBalanceForm" (ngSubmit)="submitOpeningBalance()">
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <div class="form-group">
+          <label>مبلغ الرصيد الافتتاحي ({{ store.currency() }}) <span class="req">*</span></label>
+          <input type="number" class="form-control" formControlName="amount" min="0.01" />
+        </div>
+
+        <div class="form-group">
+          <label>رقم المرجع / المستند</label>
+          <input type="text" class="form-control" formControlName="reference" />
+        </div>
+
+        <div class="form-group">
+          <label>سبب الاعتماد والمبرر المحاسبي <span class="req">*</span></label>
+          <textarea
+            class="form-control"
+            formControlName="reason"
+            placeholder="مثال: ترحيل رصيد عميل مدين من ميزانية السنة المالية السابقة..."
+          ></textarea>
+        </div>
+      </div>
+    </form>
+  }
+
+  <div modal-footer>
+    <button type="button" class="btn btn-outline" (click)="openingBalanceModalOpen.set(false)">
+      إلغاء
+    </button>
+    <button
+      type="button"
+      class="btn btn-gold"
+      [disabled]="isSaving()"
+      (click)="submitOpeningBalance()"
+    >
+      {{ isSaving() ? 'جاري الاعتماد...' : 'اعتماد وتوثيق الرصيد' }}
     </button>
   </div>
 </app-modal>

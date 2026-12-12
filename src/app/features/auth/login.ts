@@ -37,10 +37,10 @@ export class Login {
     this.showPassword.update((prev) => !prev);
   }
 
-  fillDemoCredentials(username = 'admin'): void {
-    this.loginForm.setValue({
+  fillUsername(username = 'admin'): void {
+    this.loginForm.patchValue({
       username,
-      password: '123456',
+      password: '',
     });
     this.errorMessage.set('');
   }

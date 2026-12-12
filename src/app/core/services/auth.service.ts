@@ -12,6 +12,11 @@ interface LoginResponse {
   user: User;
 }
 
+interface ChangePasswordResponse {
+  message: string;
+  user: User;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -23,6 +28,7 @@ export class AuthService {
     () => this.currentUser() !== null && localStorage.getItem(TOKEN_KEY) !== null,
   );
   readonly currentRole = computed(() => this.currentUser()?.role ?? null);
+  readonly mustChangePassword = computed(() => Boolean(this.currentUser()?.mustChangePassword));
 
   private readStoredUser(): User | null {
     const token = localStorage.getItem(TOKEN_KEY);
@@ -94,6 +100,40 @@ export class AuthService {
       );
   }
 
+  changePassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Observable<{ success: boolean; message?: string }> {
+    return this.http
+      .post<ChangePasswordResponse>(`${environment.apiUrl}/auth/change-password`, {
+        currentPassword,
+        newPassword,
+      })
+      .pipe(
+        map((res) => {
+          if (res?.user) {
+            const token = localStorage.getItem(TOKEN_KEY);
+            if (token) {
+              this.persistSession(token, res.user);
+            }
+          }
+          return { success: true, message: res?.message || 'تم تغيير كلمة المرور بنجاح.' };
+        }),
+        catchError((err: HttpErrorResponse) => {
+          const serverMsg =
+            typeof err.error?.message === 'string'
+              ? err.error.message
+              : Array.isArray(err.error?.message)
+                ? err.error.message.join(' | ')
+                : null;
+          return of({
+            success: false,
+            message: serverMsg || 'تعذر تغيير كلمة المرور. تحقق من كلمة المرور الحالية.',
+          });
+        }),
+      );
+  }
+
   private persistSession(accessToken: string, user: User): void {
     const safeUser: User = {
       id: user.id,
@@ -103,6 +143,7 @@ export class AuthService {
       email: user.email,
       phone: user.phone,
       status: user.status,
+      mustChangePassword: Boolean(user.mustChangePassword),
     };
     localStorage.setItem(TOKEN_KEY, accessToken);
     localStorage.setItem(USER_KEY, JSON.stringify(safeUser));

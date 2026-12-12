@@ -33,6 +33,7 @@ export class CustomerList {
 
   readonly formModalOpen = signal<boolean>(false);
   readonly detailsModalOpen = signal<boolean>(false);
+  readonly openingBalanceModalOpen = signal<boolean>(false);
   readonly editingId = signal<string | null>(null);
   readonly selectedCustomer = signal<Customer | null>(null);
   readonly isSaving = signal<boolean>(false);
@@ -86,9 +87,14 @@ export class CustomerList {
     email: ['', [Validators.required, Validators.email]],
     city: ['الرياض', Validators.required],
     taxNumber: [''],
-    balance: [0],
     status: ['Active' as EntityStatus, Validators.required],
     notes: [''],
+  });
+
+  readonly openingBalanceForm = this.fb.nonNullable.group({
+    amount: [0, [Validators.required, Validators.min(0.01)]],
+    reason: ['', [Validators.required, Validators.minLength(5)]],
+    reference: [''],
   });
 
   onSearch(val: string): void {
@@ -118,7 +124,6 @@ export class CustomerList {
       email: '',
       city: 'الرياض',
       taxNumber: '',
-      balance: 0,
       status: 'Active',
       notes: '',
     });
@@ -136,11 +141,49 @@ export class CustomerList {
       email: customer.email,
       city: customer.city || 'الرياض',
       taxNumber: customer.taxNumber || '',
-      balance: Number(customer.balance || 0),
       status: customer.status,
       notes: customer.notes || '',
     });
     this.formModalOpen.set(true);
+  }
+
+  openOpeningBalanceDialog(customer: Customer): void {
+    if (!customer.id || !this.perms.can('customers.openingBalance')) return;
+    this.selectedCustomer.set(customer);
+    this.openingBalanceForm.reset({
+      amount: 0,
+      reason: '',
+      reference: `OB-${customer.code}`,
+    });
+    this.openingBalanceModalOpen.set(true);
+  }
+
+  submitOpeningBalance(): void {
+    if (!this.perms.can('customers.openingBalance') || this.isSaving()) return;
+    const cust = this.selectedCustomer();
+    if (!cust?.id || this.openingBalanceForm.invalid) {
+      this.openingBalanceForm.markAllAsTouched();
+      return;
+    }
+
+    const raw = this.openingBalanceForm.getRawValue();
+    this.isSaving.set(true);
+    this.store
+      .recordCustomerOpeningBalance(cust.id, {
+        amount: Number(raw.amount),
+        reason: raw.reason.trim(),
+        reference: raw.reference.trim() || undefined,
+      })
+      .pipe(finalize(() => this.isSaving.set(false)))
+      .subscribe({
+        next: () => {
+          this.openingBalanceModalOpen.set(false);
+          this.toast.success(
+            'تم اعتماد الرصيد الافتتاحي',
+            `تم توثيق رصيد افتتاحي للعميل "${cust.name}" بقيمة ${raw.amount} ${this.store.currency()}`,
+          );
+        },
+      });
   }
 
   openDetailsDialog(customer: Customer): void {

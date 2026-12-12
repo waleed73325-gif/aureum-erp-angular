@@ -168,7 +168,6 @@ export class Dashboard {
         phone: raw.phone,
         email: raw.email,
         city: raw.city,
-        balance: 0,
         status: 'Active',
         createdAt: new Date().toISOString().slice(0, 10),
       })

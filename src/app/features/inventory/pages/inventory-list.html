@@ -204,7 +204,7 @@
             <th>سعر البيع</th>
             <th>الكمية الحالية</th>
             <th>الوضع المخزني</th>
-            @if (perms.can('inventory.write')) {
+            @if (perms.can('inventory.write') || perms.can('inventory.viewMovements')) {
               <th>الإجراءات</th>
             }
           </tr>
@@ -240,48 +240,72 @@
                   <span class="badge badge-success">متوفر</span>
                 }
               </td>
-              @if (perms.can('inventory.write')) {
+              @if (perms.can('inventory.write') || perms.can('inventory.viewMovements')) {
                 <td>
                   <div class="row-actions">
-                    <button
-                      type="button"
-                      class="btn-icon btn-icon-emerald"
-                      title="تسوية مخزنية سريعة (جرد / توريد / صرف)"
-                      (click)="openStockAdjust(prod)"
-                    >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
+                    @if (perms.can('inventory.viewMovements')) {
+                      <button
+                        type="button"
+                        class="btn-icon"
+                        title="سجل حركات المخزون الموثّقة"
+                        (click)="openMovementsHistory(prod)"
                       >
-                        <line x1="12" y1="5" x2="12" y2="19" />
-                        <line x1="5" y1="12" x2="19" y2="12" />
-                      </svg>
-                    </button>
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                        >
+                          <circle cx="12" cy="12" r="10" />
+                          <polyline points="12 6 12 12 16 14" />
+                        </svg>
+                      </button>
+                    }
 
-                    <button
-                      type="button"
-                      class="btn-icon"
-                      title="تعديل بيانات الصنف"
-                      (click)="openEditProduct(prod)"
-                    >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
+                    @if (perms.can('inventory.write')) {
+                      <button
+                        type="button"
+                        class="btn-icon btn-icon-emerald"
+                        title="تسوية مخزنية موثّقة (جرد / توريد / صرف)"
+                        (click)="openStockAdjust(prod)"
                       >
-                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                      </svg>
-                    </button>
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                        >
+                          <line x1="12" y1="5" x2="12" y2="19" />
+                          <line x1="5" y1="12" x2="19" y2="12" />
+                        </svg>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn-icon"
+                        title="تعديل بيانات الصنف"
+                        (click)="openEditProduct(prod)"
+                      >
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                        >
+                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                        </svg>
+                      </button>
+                    }
 
                     @if (perms.can('inventory.delete')) {
                       <button
@@ -396,14 +420,24 @@
         <input type="number" class="form-control" formControlName="sellingPrice" min="0" />
       </div>
 
-      <div class="form-group">
-        <label>الكمية الحالية بالمخزن <span class="req">*</span></label>
-        <input type="number" class="form-control" formControlName="stock" min="0" />
-      </div>
-
-      <div class="form-group">
+      <div class="form-group col-span-2">
         <label>الحد الأدنى للتنبيه (إعادة الطلب) <span class="req">*</span></label>
         <input type="number" class="form-control" formControlName="minStock" min="0" />
+      </div>
+
+      <div
+        class="col-span-2"
+        style="
+          font-size: 12.5px;
+          color: var(--text-secondary);
+          background: var(--gold-50);
+          border: 1px solid var(--gold-200);
+          border-radius: 10px;
+          padding: 10px 14px;
+        "
+      >
+        حماية مخزنية: لا يُسمح بتعديل الكمية مباشرة من بطاقة الصنف. يبدأ الصنف الجديد برصيد 0، وكل
+        زيادة أو نقصان تمر عبر «حركة مخزنية موثّقة» أو «أمر شراء مستلم».
       </div>
     </div>
   </form>
@@ -444,8 +478,32 @@
         </div>
 
         <div class="form-group">
-          <label>الكمية ({{ prod.unit }})</label>
+          <label>الكمية ({{ prod.unit }}) <span class="req">*</span></label>
           <input type="number" class="form-control" formControlName="quantity" min="0" />
+        </div>
+
+        <div class="form-group">
+          <label>المستودع <span class="req">*</span></label>
+          <input type="text" class="form-control" formControlName="warehouse" />
+        </div>
+
+        <div class="form-group">
+          <label>رقم المرجع / السند (اختياري)</label>
+          <input
+            type="text"
+            class="form-control"
+            formControlName="reference"
+            placeholder="مثال: ADJ-2026-01"
+          />
+        </div>
+
+        <div class="form-group">
+          <label>سبب الحركة المخزنية (إلزامي للتوثيق) <span class="req">*</span></label>
+          <textarea
+            class="form-control"
+            formControlName="reason"
+            placeholder="مثال: رصيد افتتاحي معتمد / تسوية جرد فعلي / إتلاف تالف..."
+          ></textarea>
         </div>
       </div>
     </form>
@@ -542,6 +600,77 @@
   <div modal-footer>
     <button type="button" class="btn btn-outline" (click)="categoryModalOpen.set(false)">
       إغلاق
+    </button>
+  </div>
+</app-modal>
+
+<!-- ==================== 4. Product Stock Movements Ledger ShowDialog ==================== -->
+<app-modal
+  [isOpen]="movementsModalOpen()"
+  title="سجل حركات المخزون الموثّقة (Stock Ledger)"
+  [subtitle]="(selectedProduct()?.name || '') + ' — ' + (selectedProduct()?.sku || '')"
+  size="lg"
+  (closed)="movementsModalOpen.set(false)"
+>
+  @if (loadingMovements()) {
+    <p style="text-align: center; padding: 24px">جاري تحميل سجل الحركات المخزنية...</p>
+  } @else {
+    <div class="table-responsive">
+      <table class="erp-table">
+        <thead>
+          <tr>
+            <th>النوع</th>
+            <th>التغيير</th>
+            <th>الرصيد قبل ← بعد</th>
+            <th>المستودع</th>
+            <th>السبب والمرجع</th>
+            <th>بواسطة</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (mv of productMovements(); track mv.id) {
+            <tr>
+              <td>
+                <span class="badge badge-gold">{{ mv.type }}</span>
+              </td>
+              <td class="cell-money">
+                <span
+                  [style.color]="
+                    mv.quantityDelta >= 0 ? 'var(--success-text)' : 'var(--danger-text)'
+                  "
+                >
+                  {{ mv.quantityDelta >= 0 ? '+' : '' }}{{ mv.quantityDelta }}
+                </span>
+              </td>
+              <td>
+                {{ mv.previousStock }} ← <strong>{{ mv.newStock }}</strong>
+              </td>
+              <td>{{ mv.warehouse }}</td>
+              <td>
+                <span>{{ mv.reason }}</span>
+                @if (mv.reference) {
+                  <span class="cell-sub">مرجع: {{ mv.reference }}</span>
+                }
+              </td>
+              <td>
+                <span class="cell-code">{{ mv.username }}</span>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" style="text-align: center; padding: 20px">
+                لا توجد حركات مخزنية مسجلة لهذا الصنف بعد.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  <div modal-footer>
+    <button type="button" class="btn btn-gold" (click)="movementsModalOpen.set(false)">
+      إغلاق السجل
     </button>
   </div>
 </app-modal>

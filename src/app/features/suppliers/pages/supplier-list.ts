@@ -33,6 +33,7 @@ export class SupplierList {
 
   readonly formModalOpen = signal<boolean>(false);
   readonly detailsModalOpen = signal<boolean>(false);
+  readonly openingBalanceModalOpen = signal<boolean>(false);
   readonly editingId = signal<string | null>(null);
   readonly selectedSupplier = signal<Supplier | null>(null);
   readonly isSaving = signal<boolean>(false);
@@ -85,8 +86,13 @@ export class SupplierList {
     city: ['الرياض', Validators.required],
     phone: ['', Validators.required],
     email: ['', [Validators.required, Validators.email]],
-    balance: [0],
     status: ['Active' as EntityStatus],
+  });
+
+  readonly openingBalanceForm = this.fb.nonNullable.group({
+    amount: [0, [Validators.required, Validators.min(0.01)]],
+    reason: ['', [Validators.required, Validators.minLength(5)]],
+    reference: [''],
   });
 
   openAddDialog(): void {
@@ -107,7 +113,6 @@ export class SupplierList {
       city: 'الرياض',
       phone: '',
       email: '',
-      balance: 0,
       status: 'Active',
     });
     this.formModalOpen.set(true);
@@ -125,10 +130,48 @@ export class SupplierList {
       city: sup.city,
       phone: sup.phone,
       email: sup.email,
-      balance: Number(sup.balance || 0),
       status: sup.status,
     });
     this.formModalOpen.set(true);
+  }
+
+  openOpeningBalanceDialog(sup: Supplier): void {
+    if (!sup.id || !this.perms.can('suppliers.openingBalance')) return;
+    this.selectedSupplier.set(sup);
+    this.openingBalanceForm.reset({
+      amount: 0,
+      reason: '',
+      reference: `SOB-${sup.code}`,
+    });
+    this.openingBalanceModalOpen.set(true);
+  }
+
+  submitOpeningBalance(): void {
+    if (!this.perms.can('suppliers.openingBalance') || this.isSaving()) return;
+    const sup = this.selectedSupplier();
+    if (!sup?.id || this.openingBalanceForm.invalid) {
+      this.openingBalanceForm.markAllAsTouched();
+      return;
+    }
+
+    const raw = this.openingBalanceForm.getRawValue();
+    this.isSaving.set(true);
+    this.store
+      .recordSupplierOpeningBalance(sup.id, {
+        amount: Number(raw.amount),
+        reason: raw.reason.trim(),
+        reference: raw.reference.trim() || undefined,
+      })
+      .pipe(finalize(() => this.isSaving.set(false)))
+      .subscribe({
+        next: () => {
+          this.openingBalanceModalOpen.set(false);
+          this.toast.success(
+            'تم اعتماد الرصيد الافتتاحي للمورد',
+            `تم توثيق رصيد دائن بقيمة ${raw.amount} ${this.store.currency()}`,
+          );
+        },
+      });
   }
 
   viewSupplier(sup: Supplier): void {
@@ -143,7 +186,7 @@ export class SupplierList {
       return;
     }
     const raw = this.supplierForm.getRawValue();
-    const payload: Supplier = { ...raw, company: raw.company || raw.name };
+    const payload = { ...raw, company: raw.company || raw.name };
     const id = this.editingId();
     this.isSaving.set(true);
 

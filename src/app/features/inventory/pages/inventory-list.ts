@@ -2,7 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { finalize } from 'rxjs';
-import { Category, EntityStatus, Product } from '../../../core/models/erp.models';
+import {
+  Category,
+  EntityStatus,
+  Product,
+  StockMovement,
+  StockMovementMode,
+} from '../../../core/models/erp.models';
 import { ErpStoreService } from '../../../core/services/erp-store.service';
 import { PermissionService } from '../../../core/services/permission.service';
 import { nextSequenceCode } from '../../../core/utils/erp-sequence.util';
@@ -34,10 +40,13 @@ export class InventoryList {
 
   readonly productModalOpen = signal<boolean>(false);
   readonly adjustModalOpen = signal<boolean>(false);
+  readonly movementsModalOpen = signal<boolean>(false);
   readonly categoryModalOpen = signal<boolean>(false);
 
   readonly editingId = signal<string | null>(null);
   readonly selectedProduct = signal<Product | null>(null);
+  readonly productMovements = signal<StockMovement[]>([]);
+  readonly loadingMovements = signal<boolean>(false);
   readonly isSaving = signal<boolean>(false);
 
   readonly totalUnitsCount = computed(() =>
@@ -85,14 +94,16 @@ export class InventoryList {
     unit: ['جهاز', Validators.required],
     costPrice: [0, [Validators.required, Validators.min(0)]],
     sellingPrice: [0, [Validators.required, Validators.min(0)]],
-    stock: [0, [Validators.required, Validators.min(0)]],
     minStock: [5, [Validators.required, Validators.min(0)]],
     status: ['Active' as EntityStatus],
   });
 
   readonly adjustForm = this.fb.nonNullable.group({
-    mode: ['ADD' as 'ADD' | 'SUB' | 'SET'],
+    mode: ['ADD' as StockMovementMode],
     quantity: [1, [Validators.required, Validators.min(0)]],
+    warehouse: ['المستودع الرئيسي', Validators.required],
+    reason: ['', [Validators.required, Validators.minLength(3)]],
+    reference: [''],
   });
 
   readonly categoryForm = this.fb.nonNullable.group({
@@ -117,7 +128,6 @@ export class InventoryList {
       unit: 'جهاز',
       costPrice: 0,
       sellingPrice: 0,
-      stock: 10,
       minStock: 5,
       status: 'Active',
     });
@@ -134,7 +144,6 @@ export class InventoryList {
       unit: prod.unit,
       costPrice: Number(prod.costPrice),
       sellingPrice: Number(prod.sellingPrice),
-      stock: Number(prod.stock),
       minStock: Number(prod.minStock),
       status: prod.status,
     });
@@ -150,12 +159,11 @@ export class InventoryList {
 
     const raw = this.productForm.getRawValue();
     const matchedCat = this.store.categories().find((c) => c.id === raw.categoryId);
-    const payload: Product = {
+    const payload = {
       ...raw,
       categoryName: matchedCat?.name || 'عام',
       costPrice: Number(raw.costPrice),
       sellingPrice: Number(raw.sellingPrice),
-      stock: Number(raw.stock),
       minStock: Number(raw.minStock),
     };
 
@@ -178,7 +186,10 @@ export class InventoryList {
         .subscribe({
           next: () => {
             this.productModalOpen.set(false);
-            this.toast.success('تمت إضافة الصنف للمخزون بنجاح');
+            this.toast.success(
+              'تمت إضافة الصنف بنجاح',
+              'يبدأ الصنف برصيد 0 — استخدم حركة المخزون الموثقة لإضافة الكمية الافتتاحية.',
+            );
           },
         });
     }
@@ -187,35 +198,57 @@ export class InventoryList {
   openStockAdjust(prod: Product): void {
     if (!this.perms.can('inventory.write')) return;
     this.selectedProduct.set(prod);
-    this.adjustForm.reset({ mode: 'ADD', quantity: 1 });
+    this.adjustForm.reset({
+      mode: 'ADD',
+      quantity: 1,
+      warehouse: 'المستودع الرئيسي',
+      reason: '',
+      reference: '',
+    });
     this.adjustModalOpen.set(true);
   }
 
   applyStockAdjustment(): void {
     if (!this.perms.can('inventory.write') || this.isSaving()) return;
     const prod = this.selectedProduct();
-    if (!prod?.id || this.adjustForm.invalid) return;
+    if (!prod?.id || this.adjustForm.invalid) {
+      this.adjustForm.markAllAsTouched();
+      return;
+    }
 
-    const { mode, quantity } = this.adjustForm.getRawValue();
-    const qty = Number(quantity);
-    let updatedStock = Number(prod.stock);
-
-    if (mode === 'ADD') updatedStock += qty;
-    else if (mode === 'SUB') updatedStock = Math.max(0, updatedStock - qty);
-    else updatedStock = Math.max(0, qty);
-
+    const { mode, quantity, warehouse, reason, reference } = this.adjustForm.getRawValue();
     this.isSaving.set(true);
     this.store
-      .updateProduct(prod.id, { stock: updatedStock })
+      .createStockMovement(prod.id, {
+        mode,
+        quantity: Number(quantity),
+        warehouse: warehouse.trim() || 'المستودع الرئيسي',
+        reason: reason.trim(),
+        reference: reference.trim() || undefined,
+      })
       .pipe(finalize(() => this.isSaving.set(false)))
       .subscribe({
-        next: () => {
+        next: (res) => {
           this.adjustModalOpen.set(false);
           this.toast.success(
-            'تمت التسوية المخزنية',
-            `الرصيد الجديد للصنف "${prod.name}": ${updatedStock} ${prod.unit}`,
+            'تم توثيق الحركة المخزنية',
+            `الرصيد الجديد للصنف "${prod.name}": ${res.product.stock} ${prod.unit}`,
           );
         },
+      });
+  }
+
+  openMovementsHistory(prod: Product): void {
+    if (!prod.id || !this.perms.can('inventory.viewMovements')) return;
+    this.selectedProduct.set(prod);
+    this.productMovements.set([]);
+    this.movementsModalOpen.set(true);
+    this.loadingMovements.set(true);
+    this.store
+      .getStockMovements(prod.id)
+      .pipe(finalize(() => this.loadingMovements.set(false)))
+      .subscribe({
+        next: (rows) => this.productMovements.set(rows),
       });
   }
 

@@ -308,72 +308,72 @@ describe('Aureum Mini ERP Core, Sync & RBAC', () => {
     expect(invalidCheck.valid).toBe(false);
     expect(invalidCheck.errors.length).toBe(1);
 
-    // Create invoice with single atomic POST /invoices call
+    // Create invoice with strict server-priced payload (no client unitPrice/paidAmount)
     store
       .createInvoice({
         invoiceNumber: 'INV-2026-010',
         customerId: 'c1',
-        customerName: 'أحمد محمد',
         date: '2026-12-11',
         dueDate: '2026-12-26',
         items: [
-          {
-            productId: 'p1',
-            productName: 'لابتوب أعمال',
-            sku: 'PRD-1001',
-            quantity: 2,
-            unitPrice: 1500,
-            total: 3000,
-          },
-          {
-            productId: 'p1',
-            productName: 'لابتوب أعمال',
-            sku: 'PRD-1001',
-            quantity: 2,
-            unitPrice: 1500,
-            total: 3000,
-          },
+          { productId: 'p1', quantity: 2 },
+          { productId: 'p1', quantity: 2 },
         ],
-        subtotal: 6000,
         discount: 0,
-        taxRate: 0,
-        taxAmount: 0,
-        totalAmount: 6000,
-        paidAmount: 1000,
-        status: 'Partial',
       })
       .subscribe();
 
     const postInv = httpMock.expectOne(`${environment.apiUrl}/invoices`);
     expect(postInv.request.method).toBe('POST');
-    expect(postInv.request.body.paymentMethod).toBe('تحويل بنكي');
-    postInv.flush({ ...postInv.request.body, id: 'inv-10' });
+    expect(postInv.request.body.paidAmount).toBeUndefined();
+    expect(postInv.request.body.items).toEqual([
+      { productId: 'p1', quantity: 2 },
+      { productId: 'p1', quantity: 2 },
+    ]);
+    postInv.flush({
+      id: 'inv-10',
+      invoiceNumber: 'INV-2026-010',
+      customerId: 'c1',
+      customerName: 'أحمد محمد',
+      date: '2026-12-11',
+      dueDate: '2026-12-26',
+      items: [
+        {
+          productId: 'p1',
+          productName: 'لابتوب أعمال',
+          sku: 'PRD-1001',
+          quantity: 2,
+          unitPrice: 1500,
+          total: 3000,
+        },
+        {
+          productId: 'p1',
+          productName: 'لابتوب أعمال',
+          sku: 'PRD-1001',
+          quantity: 2,
+          unitPrice: 1500,
+          total: 3000,
+        },
+      ],
+      subtotal: 6000,
+      discount: 0,
+      taxRate: 15,
+      taxAmount: 900,
+      totalAmount: 6900,
+      paidAmount: 0,
+      status: 'Pending',
+    });
 
-    // Refreshes authorized side-effect resources from MySQL backend
+    // Refreshes authorized side-effect resources from MySQL backend (no transactions created on issuance)
     httpMock
       .expectOne(`${environment.apiUrl}/products`)
       .flush([{ ...store.products()[0], stock: 1 }]);
     httpMock
       .expectOne(`${environment.apiUrl}/customers`)
-      .flush([{ ...store.customers()[0], balance: 5000 }]);
-    httpMock.expectOne(`${environment.apiUrl}/transactions`).flush([
-      {
-        id: 'trx-10',
-        voucherNumber: 'VCH-2026-105',
-        type: 'Income',
-        category: 'تحصيل فواتير مبيعات',
-        amount: 1000,
-        date: '2026-12-11',
-        paymentMethod: 'تحويل بنكي',
-        partyName: 'أحمد محمد',
-        reference: 'INV-2026-010',
-        description: 'تحصيل',
-      },
-    ]);
+      .flush([{ ...store.customers()[0], balance: 6900 }]);
 
     expect(store.products()[0].stock).toBe(1);
-    expect(store.customers()[0].balance).toBe(5000);
-    expect(store.transactions().length).toBe(1);
+    expect(store.customers()[0].balance).toBe(6900);
 
     // Delete invoice -> backend reverses atomically, store refreshes synced resources
     store.deleteInvoice('inv-10').subscribe();

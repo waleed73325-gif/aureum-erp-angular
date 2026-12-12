@@ -19,14 +19,17 @@ export type PermissionAction =
   | 'dashboard.viewSales'
   | 'dashboard.viewInventory'
   | 'customers.write'
+  | 'customers.openingBalance'
   | 'customers.delete'
   | 'invoices.create'
   | 'invoices.collect'
   | 'invoices.delete'
   | 'inventory.viewCost'
+  | 'inventory.viewMovements'
   | 'inventory.write'
   | 'inventory.delete'
   | 'suppliers.write'
+  | 'suppliers.openingBalance'
   | 'suppliers.delete'
   | 'purchases.create'
   | 'purchases.receive'
@@ -62,6 +65,7 @@ const ACTION_PERMISSION_MATRIX: Record<PermissionAction, readonly UserRole[]> = 
 
   /* Customers */
   'customers.write': ['مدير النظام', 'مسؤول مبيعات'],
+  'customers.openingBalance': ['مدير النظام', 'محاسب مالي'],
   'customers.delete': ['مدير النظام'],
 
   /* Sales Invoices */
@@ -71,11 +75,13 @@ const ACTION_PERMISSION_MATRIX: Record<PermissionAction, readonly UserRole[]> = 
 
   /* Inventory & Products */
   'inventory.viewCost': ['مدير النظام', 'محاسب مالي', 'أمين مخزن'],
+  'inventory.viewMovements': ['مدير النظام', 'محاسب مالي', 'أمين مخزن'],
   'inventory.write': ['مدير النظام', 'أمين مخزن'],
   'inventory.delete': ['مدير النظام'],
 
   /* Suppliers */
   'suppliers.write': ['مدير النظام', 'أمين مخزن'],
+  'suppliers.openingBalance': ['مدير النظام', 'محاسب مالي'],
   'suppliers.delete': ['مدير النظام'],
 
   /* Purchases */
@@ -135,6 +141,13 @@ export class PermissionService {
   readonly roleSummaryList = computed(() => {
     const r = this.role();
     return r ? ROLE_CAPABILITY_SUMMARY[r] : [];
+  });
+
+  readonly maxInvoiceDiscountPercent = computed(() => {
+    const r = this.role();
+    if (r === 'مدير النظام') return 50;
+    if (r === 'مسؤول مبيعات') return 5;
+    return 0;
   });
 
   canAccessModule(moduleKey: ErpModuleKey): boolean {

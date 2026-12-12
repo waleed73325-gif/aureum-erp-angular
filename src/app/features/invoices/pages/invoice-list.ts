@@ -3,6 +3,7 @@ import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import {
+  CreateInvoicePayload,
   Invoice,
   InvoiceItem,
   InvoiceStatus,
@@ -50,8 +51,7 @@ export class InvoiceList {
     new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
   );
   readonly draftDiscount = signal<number>(0);
-  readonly draftPaidAmount = signal<number>(0);
-  readonly draftPaymentMethod = signal<PaymentMethod>('تحويل بنكي');
+  readonly draftDiscountReason = signal<string>('');
   readonly draftNotes = signal<string>('');
   readonly draftItems = signal<InvoiceItem[]>([]);
 
@@ -97,6 +97,11 @@ export class InvoiceList {
     this.draftItems().reduce((sum, item) => sum + Number(item.total || 0), 0),
   );
 
+  readonly maxAllowedDiscount = computed(() => {
+    const pct = this.perms.maxInvoiceDiscountPercent();
+    return Math.round(this.draftSubtotal() * (pct / 100) * 100) / 100;
+  });
+
   readonly draftTaxAmount = computed(() => {
     const taxable = Math.max(0, this.draftSubtotal() - Number(this.draftDiscount() || 0));
     const rate = Number(this.store.settings().vatRate || 15);
@@ -125,7 +130,7 @@ export class InvoiceList {
     this.draftDate.set(new Date().toISOString().slice(0, 10));
     this.draftDueDate.set(new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10));
     this.draftDiscount.set(0);
-    this.draftPaymentMethod.set('تحويل بنكي');
+    this.draftDiscountReason.set('');
     this.draftNotes.set('');
 
     if (firstProd?.id) {
@@ -139,14 +144,8 @@ export class InvoiceList {
           total: firstProd.sellingPrice,
         },
       ]);
-      const initialTotal =
-        Math.round(
-          firstProd.sellingPrice * (1 + (this.store.settings().vatRate || 15) / 100) * 100,
-        ) / 100;
-      this.draftPaidAmount.set(initialTotal);
     } else {
       this.draftItems.set([]);
-      this.draftPaidAmount.set(0);
     }
 
     this.createModalOpen.set(true);
@@ -193,9 +192,8 @@ export class InvoiceList {
     );
   }
 
-  onLineQtyOrPriceChange(index: number, qty: number, unitPrice: number): void {
-    const cleanQty = Math.max(1, Number(qty || 1));
-    const cleanPrice = Math.max(0, Number(unitPrice || 0));
+  onLineQtyChange(index: number, qty: number): void {
+    const cleanQty = Math.max(1, Math.floor(Number(qty || 1)));
 
     this.draftItems.update((items) =>
       items.map((item, idx) =>
@@ -203,16 +201,11 @@ export class InvoiceList {
           ? {
               ...item,
               quantity: cleanQty,
-              unitPrice: cleanPrice,
-              total: Math.round(cleanQty * cleanPrice * 100) / 100,
+              total: Math.round(cleanQty * item.unitPrice * 100) / 100,
             }
           : item,
       ),
     );
-  }
-
-  fillFullPaid(): void {
-    this.draftPaidAmount.set(this.draftGrandTotal());
   }
 
   async submitInvoice(): Promise<void> {
@@ -236,41 +229,40 @@ export class InvoiceList {
       return;
     }
 
-    const customer = this.store.customers().find((c) => c.id === this.draftCustomerId());
-    const grandTotal = this.draftGrandTotal();
-    const paid = Math.min(grandTotal, Math.max(0, Number(this.draftPaidAmount() || 0)));
+    const discount = Math.max(0, Number(this.draftDiscount() || 0));
+    if (discount > this.maxAllowedDiscount()) {
+      await this.dialog.alert(
+        'تجاوز حد الخصم المسموح',
+        `الحد الأقصى للخصم المسموح لدورك هو ${this.perms.maxInvoiceDiscountPercent()}% (${this.maxAllowedDiscount()} ${this.store.currency()}).`,
+        'warning',
+      );
+      return;
+    }
 
-    let status: InvoiceStatus = 'Pending';
-    if (paid >= grandTotal && grandTotal > 0) status = 'Paid';
-    else if (paid > 0) status = 'Partial';
-
-    const payload: Invoice = {
+    const payload: CreateInvoicePayload = {
       invoiceNumber: this.draftNumber(),
       customerId: this.draftCustomerId(),
-      customerName: customer?.name || 'عميل نقدي',
       date: this.draftDate(),
       dueDate: this.draftDueDate(),
-      items: this.draftItems(),
-      subtotal: this.draftSubtotal(),
-      discount: Number(this.draftDiscount() || 0),
-      taxRate: Number(this.store.settings().vatRate || 15),
-      taxAmount: this.draftTaxAmount(),
-      totalAmount: grandTotal,
-      paidAmount: paid,
-      status,
-      notes: this.draftNotes(),
+      items: this.draftItems().map((it) => ({
+        productId: it.productId,
+        quantity: it.quantity,
+      })),
+      discount,
+      discountReason: this.draftDiscountReason().trim() || undefined,
+      notes: this.draftNotes().trim() || undefined,
     };
 
     this.isSaving.set(true);
     this.store
-      .createInvoice(payload, this.draftPaymentMethod())
+      .createInvoice(payload)
       .pipe(finalize(() => this.isSaving.set(false)))
       .subscribe({
         next: (created) => {
           this.createModalOpen.set(false);
           this.toast.success(
             'تم إصدار الفاتورة بنجاح',
-            `تم خصم الكميات من المخزون وتحديث الخزينة للفاتورة ${created.invoiceNumber}`,
+            `تم خصم المخزون وتوثيق الذمة للفاتورة ${created.invoiceNumber}. يمكن تحصيل الدفعات عبر المحاسب المالي.`,
           );
         },
       });

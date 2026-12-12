@@ -11,6 +11,7 @@ export interface User {
   email: string;
   phone: string;
   status: EntityStatus;
+  mustChangePassword?: boolean;
 }
 
 export interface CompanySettings {
@@ -56,6 +57,12 @@ export interface Supplier {
   status: EntityStatus;
 }
 
+export interface OpeningBalancePayload {
+  amount: number;
+  reason: string;
+  reference?: string;
+}
+
 export interface Category {
   id?: string;
   name: string;
@@ -76,6 +83,32 @@ export interface Product {
   status: EntityStatus;
 }
 
+export type StockMovementMode = 'ADD' | 'SUB' | 'SET';
+
+export interface CreateStockMovementPayload {
+  mode: StockMovementMode;
+  quantity: number;
+  warehouse: string;
+  reason: string;
+  reference?: string;
+}
+
+export interface StockMovement {
+  id: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  type: string;
+  quantityDelta: number;
+  previousStock: number;
+  newStock: number;
+  warehouse: string;
+  reason: string;
+  reference?: string | null;
+  username: string;
+  createdAt: string;
+}
+
 export interface InvoiceItem {
   productId: string;
   productName: string;
@@ -83,6 +116,17 @@ export interface InvoiceItem {
   quantity: number;
   unitPrice: number;
   total: number;
+}
+
+export interface CreateInvoicePayload {
+  invoiceNumber: string;
+  customerId: string;
+  date: string;
+  dueDate: string;
+  items: Array<{ productId: string; quantity: number }>;
+  discount?: number;
+  discountReason?: string;
+  notes?: string;
 }
 
 export type InvoiceStatus = 'Paid' | 'Partial' | 'Pending' | 'Cancelled';

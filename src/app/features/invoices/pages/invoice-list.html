@@ -287,7 +287,7 @@
 <app-modal
   [isOpen]="createModalOpen()"
   title="إصدار فاتورة مبيعات ضريبية جديدة"
-  subtitle="تُخصم الكميات تلقائياً من المخزون ويُقيّد السداد في الخزينة"
+  subtitle="تُحسب الأسعار والضريبة من الخادم تلقائياً، ويتم التحصيل عبر إجراء التحصيل المحاسبي المستقل"
   size="xl"
   (closed)="createModalOpen.set(false)"
 >
@@ -316,17 +316,14 @@
     </div>
 
     <div class="form-group">
-      <label>وسيلة الدفع المعتمدة</label>
-      <select
+      <label>حالة الإصدار</label>
+      <input
+        type="text"
         class="form-control"
-        [ngModel]="draftPaymentMethod()"
-        (ngModelChange)="draftPaymentMethod.set($event)"
-      >
-        <option value="تحويل بنكي">تحويل بنكي</option>
-        <option value="نقداً">نقداً</option>
-        <option value="بطاقة / شبكة">بطاقة / شبكة</option>
-        <option value="شيك">شيك</option>
-      </select>
+        value="مستحقة السداد (التحصيل عبر المحاسبة)"
+        readonly
+        disabled
+      />
     </div>
 
     <div class="form-group">
@@ -399,17 +396,11 @@
                 class="form-control"
                 min="1"
                 [ngModel]="line.quantity"
-                (ngModelChange)="onLineQtyOrPriceChange($index, $event, line.unitPrice)"
+                (ngModelChange)="onLineQtyChange($index, $event)"
               />
             </td>
-            <td>
-              <input
-                type="number"
-                class="form-control"
-                min="0"
-                [ngModel]="line.unitPrice"
-                (ngModelChange)="onLineQtyOrPriceChange($index, line.quantity, $event)"
-              />
+            <td class="cell-money">
+              {{ line.unitPrice | number: '1.0-2' }} {{ store.currency() }}
             </td>
             <td class="cell-money">{{ line.total | number: '1.0-2' }} {{ store.currency() }}</td>
             <td>
@@ -432,28 +423,43 @@
     <div class="payment-controls-card">
       <div class="form-grid">
         <div class="form-group">
-          <label>قيمة الخصم ({{ store.currency() }})</label>
-          <input
-            type="number"
-            class="form-control"
-            min="0"
-            [ngModel]="draftDiscount()"
-            (ngModelChange)="draftDiscount.set($event)"
-          />
-        </div>
-        <div class="form-group">
           <label>
-            المبلغ المدفوع الآن ({{ store.currency() }})
-            <button type="button" class="link-btn" (click)="fillFullPaid()">سداد كامل</button>
+            قيمة الخصم ({{ store.currency() }}) — الحد الأقصى:
+            {{ perms.maxInvoiceDiscountPercent() }}% ({{ maxAllowedDiscount() | number: '1.0-2' }})
           </label>
           <input
             type="number"
             class="form-control"
             min="0"
-            [ngModel]="draftPaidAmount()"
-            (ngModelChange)="draftPaidAmount.set($event)"
+            [max]="maxAllowedDiscount()"
+            [ngModel]="draftDiscount()"
+            (ngModelChange)="draftDiscount.set($event)"
           />
         </div>
+        <div class="form-group">
+          <label>مبرر الخصم (عند منح خصم)</label>
+          <input
+            type="text"
+            class="form-control"
+            placeholder="مثال: خصم عميل تعاقدي"
+            [ngModel]="draftDiscountReason()"
+            (ngModelChange)="draftDiscountReason.set($event)"
+          />
+        </div>
+      </div>
+      <div
+        style="
+          margin-top: 12px;
+          font-size: 12.5px;
+          color: var(--text-secondary);
+          background: var(--gold-50);
+          border: 1px solid var(--gold-200);
+          border-radius: 10px;
+          padding: 10px 14px;
+        "
+      >
+        فصل المهام المالي: تُصدر الفاتورة بسعر البيع الرسمي المعتمد في المخزون وحالة «بانتظار
+        السداد»، ويتم تحصيل الدفعات وإصدار سندات القبض لاحقاً عبر المحاسب المالي أو المدير.
       </div>
     </div>
 

@@ -667,6 +667,9 @@
   }
 
   <div modal-footer>
+    <button type="button" class="btn btn-outline" (click)="openChangePasswordDialog()">
+      تغيير كلمة المرور
+    </button>
     <button type="button" class="btn btn-outline" (click)="profileModalOpen.set(false)">
       إغلاق
     </button>
@@ -676,6 +679,89 @@
       (click)="profileModalOpen.set(false); confirmLogout()"
     >
       تسجيل الخروج
+    </button>
+  </div>
+</app-modal>
+
+<!-- ==================== Change Password / Mandatory First-Login ShowDialog ==================== -->
+<app-modal
+  [isOpen]="passwordModalOpen()"
+  [title]="
+    authService.mustChangePassword() ? 'تغيير كلمة المرور الأولية (إلزامي)' : 'تغيير كلمة المرور'
+  "
+  [subtitle]="
+    authService.mustChangePassword()
+      ? 'لأمان حسابك، يجب تعيين كلمة مرور شخصية قوية قبل الوصول لوحدات النظام'
+      : 'أدخل كلمة المرور الحالية وكلمة المرور الجديدة (8 أحرف على الأقل)'
+  "
+  size="sm"
+  (closed)="closePasswordModalIfAllowed()"
+>
+  @if (passwordError()) {
+    <div
+      style="
+        background: var(--danger-bg);
+        color: var(--danger-text);
+        border: 1px solid rgba(185, 28, 28, 0.25);
+        border-radius: 10px;
+        padding: 10px 14px;
+        font-size: 13px;
+        margin-bottom: 14px;
+      "
+    >
+      {{ passwordError() }}
+    </div>
+  }
+
+  <form [formGroup]="passwordForm" (ngSubmit)="submitPasswordChange()">
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <div class="form-group">
+        <label>كلمة المرور الحالية <span class="req">*</span></label>
+        <input
+          type="password"
+          class="form-control"
+          formControlName="currentPassword"
+          autocomplete="current-password"
+        />
+      </div>
+
+      <div class="form-group">
+        <label>كلمة المرور الجديدة (8 أحرف على الأقل) <span class="req">*</span></label>
+        <input
+          type="password"
+          class="form-control"
+          formControlName="newPassword"
+          autocomplete="new-password"
+        />
+      </div>
+
+      <div class="form-group">
+        <label>تأكيد كلمة المرور الجديدة <span class="req">*</span></label>
+        <input
+          type="password"
+          class="form-control"
+          formControlName="confirmPassword"
+          autocomplete="new-password"
+        />
+      </div>
+    </div>
+  </form>
+
+  <div modal-footer>
+    @if (!authService.mustChangePassword()) {
+      <button type="button" class="btn btn-outline" (click)="passwordModalOpen.set(false)">
+        إلغاء
+      </button>
+    } @else {
+      <button type="button" class="btn btn-outline" (click)="confirmLogout()">تسجيل الخروج</button>
+    }
+    <button
+      type="button"
+      class="btn btn-gold"
+      [disabled]="isChangingPassword()"
+      (click)="submitPasswordChange()"
+    >
+      {{ isChangingPassword() ? 'جاري التحديث...' : 'حفظ كلمة المرور الجديدة' }}
     </button>
   </div>
 </app-modal>

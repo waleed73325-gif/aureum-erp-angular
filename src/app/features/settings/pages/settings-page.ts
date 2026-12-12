@@ -46,7 +46,7 @@ export class SettingsPage {
   readonly userForm = this.fb.nonNullable.group({
     fullName: ['', Validators.required],
     username: ['', Validators.required],
-    password: ['123456', Validators.required],
+    password: ['', [Validators.required, Validators.minLength(8)]],
     role: ['مسؤول مبيعات' as UserRole, Validators.required],
     email: [''],
     phone: [''],
@@ -84,12 +84,12 @@ export class SettingsPage {
   openAddUser(): void {
     if (!this.perms.can('settings.manage')) return;
     this.editingUserId.set(null);
-    this.userForm.controls.password.setValidators([Validators.required, Validators.minLength(4)]);
+    this.userForm.controls.password.setValidators([Validators.required, Validators.minLength(8)]);
     this.userForm.controls.password.updateValueAndValidity();
     this.userForm.reset({
       fullName: '',
       username: '',
-      password: '123456',
+      password: '',
       role: 'مسؤول مبيعات',
       email: '',
       phone: '',

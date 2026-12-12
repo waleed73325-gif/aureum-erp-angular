@@ -6,14 +6,18 @@ import { aggregateItemQuantities } from '../utils/erp-sequence.util';
 import {
   Category,
   CompanySettings,
+  CreateInvoicePayload,
+  CreateStockMovementPayload,
   Customer,
   Employee,
   FinancialTransaction,
   Invoice,
   InvoiceItem,
+  OpeningBalancePayload,
   PaymentMethod,
   Product,
   Purchase,
+  StockMovement,
   Supplier,
   User,
 } from '../models/erp.models';
@@ -177,15 +181,25 @@ export class ErpStoreService {
   }
 
   /* ==================== Customers CRUD ==================== */
-  addCustomer(payload: Customer): Observable<Customer> {
+  addCustomer(payload: Omit<Customer, 'balance'>): Observable<Customer> {
     return this.api
-      .post<Customer>('customers', payload)
+      .postAction<Customer>('customers', payload)
       .pipe(tap((created) => this.customers.update((list) => [created, ...list])));
   }
 
-  updateCustomer(id: string, payload: Partial<Customer>): Observable<Customer> {
+  updateCustomer(id: string, payload: Partial<Omit<Customer, 'balance'>>): Observable<Customer> {
     return this.api
       .patch<Customer>('customers', id, payload)
+      .pipe(
+        tap((updated) =>
+          this.customers.update((list) => list.map((c) => (c.id === id ? updated : c))),
+        ),
+      );
+  }
+
+  recordCustomerOpeningBalance(id: string, payload: OpeningBalancePayload): Observable<Customer> {
+    return this.api
+      .postAction<Customer>(`customers/${id}/opening-balance`, payload)
       .pipe(
         tap((updated) =>
           this.customers.update((list) => list.map((c) => (c.id === id ? updated : c))),
@@ -200,15 +214,25 @@ export class ErpStoreService {
   }
 
   /* ==================== Suppliers CRUD ==================== */
-  addSupplier(payload: Supplier): Observable<Supplier> {
+  addSupplier(payload: Omit<Supplier, 'balance'>): Observable<Supplier> {
     return this.api
-      .post<Supplier>('suppliers', payload)
+      .postAction<Supplier>('suppliers', payload)
       .pipe(tap((created) => this.suppliers.update((list) => [created, ...list])));
   }
 
-  updateSupplier(id: string, payload: Partial<Supplier>): Observable<Supplier> {
+  updateSupplier(id: string, payload: Partial<Omit<Supplier, 'balance'>>): Observable<Supplier> {
     return this.api
       .patch<Supplier>('suppliers', id, payload)
+      .pipe(
+        tap((updated) =>
+          this.suppliers.update((list) => list.map((s) => (s.id === id ? updated : s))),
+        ),
+      );
+  }
+
+  recordSupplierOpeningBalance(id: string, payload: OpeningBalancePayload): Observable<Supplier> {
+    return this.api
+      .postAction<Supplier>(`suppliers/${id}/opening-balance`, payload)
       .pipe(
         tap((updated) =>
           this.suppliers.update((list) => list.map((s) => (s.id === id ? updated : s))),
@@ -235,13 +259,13 @@ export class ErpStoreService {
       .pipe(tap(() => this.categories.update((list) => list.filter((c) => c.id !== id))));
   }
 
-  addProduct(payload: Product): Observable<Product> {
+  addProduct(payload: Omit<Product, 'stock'>): Observable<Product> {
     return this.api
-      .post<Product>('products', payload)
+      .postAction<Product>('products', payload)
       .pipe(tap((created) => this.products.update((list) => [created, ...list])));
   }
 
-  updateProduct(id: string, payload: Partial<Product>): Observable<Product> {
+  updateProduct(id: string, payload: Partial<Omit<Product, 'stock'>>): Observable<Product> {
     return this.api
       .patch<Product>('products', id, payload)
       .pipe(
@@ -249,6 +273,26 @@ export class ErpStoreService {
           this.products.update((list) => list.map((p) => (p.id === id ? updated : p))),
         ),
       );
+  }
+
+  createStockMovement(
+    productId: string,
+    payload: CreateStockMovementPayload,
+  ): Observable<{ product: Product; movement: StockMovement }> {
+    return this.api
+      .postAction<{ product: Product; movement: StockMovement }>(
+        `products/${productId}/stock-movements`,
+        payload,
+      )
+      .pipe(
+        tap((res) =>
+          this.products.update((list) => list.map((p) => (p.id === productId ? res.product : p))),
+        ),
+      );
+  }
+
+  getStockMovements(productId: string): Observable<StockMovement[]> {
+    return this.api.getList<StockMovement>(`products/${productId}/stock-movements`);
   }
 
   deleteProduct(id: string): Observable<void> {
@@ -317,23 +361,13 @@ export class ErpStoreService {
     return tasks.length > 0 ? forkJoin(tasks) : of(null);
   }
 
-  createInvoice(
-    invoice: Invoice,
-    paymentMethod: PaymentMethod = 'تحويل بنكي',
-  ): Observable<Invoice> {
-    return this.api
-      .postAction<Invoice>('invoices', {
-        ...invoice,
-        paymentMethod,
-      })
-      .pipe(
-        tap((created) => this.invoices.update((list) => [created, ...list])),
-        switchMap((created) =>
-          this.refreshResources(['products', 'customers', 'transactions']).pipe(
-            switchMap(() => of(created)),
-          ),
-        ),
-      );
+  createInvoice(payload: CreateInvoicePayload): Observable<Invoice> {
+    return this.api.postAction<Invoice>('invoices', payload).pipe(
+      tap((created) => this.invoices.update((list) => [created, ...list])),
+      switchMap((created) =>
+        this.refreshResources(['products', 'customers']).pipe(switchMap(() => of(created))),
+      ),
+    );
   }
 
   recordInvoicePayment(
