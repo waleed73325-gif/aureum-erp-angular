@@ -503,6 +503,5 @@
       "joinDate": "2025-05-10",
       "status": "OnLeave"
     }
-  ],
-  "$schema": "./node_modules/json-server/schema.json"
+  ]
 }

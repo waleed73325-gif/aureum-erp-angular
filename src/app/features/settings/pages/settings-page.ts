@@ -84,6 +84,8 @@ export class SettingsPage {
   openAddUser(): void {
     if (!this.perms.can('settings.manage')) return;
     this.editingUserId.set(null);
+    this.userForm.controls.password.setValidators([Validators.required, Validators.minLength(4)]);
+    this.userForm.controls.password.updateValueAndValidity();
     this.userForm.reset({
       fullName: '',
       username: '',
@@ -99,10 +101,12 @@ export class SettingsPage {
   openEditUser(user: User): void {
     if (!user.id || !this.perms.can('settings.manage')) return;
     this.editingUserId.set(user.id);
+    this.userForm.controls.password.clearValidators();
+    this.userForm.controls.password.updateValueAndValidity();
     this.userForm.setValue({
       fullName: user.fullName,
       username: user.username,
-      password: user.password || '123456',
+      password: '',
       role: user.role,
       email: user.email,
       phone: user.phone,
@@ -122,8 +126,17 @@ export class SettingsPage {
     this.isSaving.set(true);
 
     if (id) {
+      const updatePayload: Partial<User> = {
+        fullName: raw.fullName,
+        username: raw.username,
+        role: raw.role,
+        email: raw.email,
+        phone: raw.phone,
+        status: raw.status,
+        ...(raw.password.trim() ? { password: raw.password.trim() } : {}),
+      };
       this.store
-        .updateUser(id, raw)
+        .updateUser(id, updatePayload)
         .pipe(finalize(() => this.isSaving.set(false)))
         .subscribe({
           next: () => {

@@ -207,8 +207,20 @@
       </div>
 
       <div class="form-group">
-        <label>كلمة المرور <span class="req">*</span></label>
-        <input type="text" class="form-control" formControlName="password" />
+        <label>
+          كلمة المرور
+          @if (!editingUserId()) {
+            <span class="req">*</span>
+          }
+        </label>
+        <input
+          type="password"
+          class="form-control"
+          formControlName="password"
+          [placeholder]="
+            editingUserId() ? 'اتركه فارغاً للإبقاء على كلمة المرور الحالية' : 'أدخل كلمة المرور'
+          "
+        />
       </div>
 
       <div class="form-group">

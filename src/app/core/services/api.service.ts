@@ -22,8 +22,16 @@ export class ApiService {
     return this.http.post<T>(`${this.baseUrl}/${resource}`, payload);
   }
 
+  postAction<TRes, TReq = unknown>(path: string, payload: TReq): Observable<TRes> {
+    return this.http.post<TRes>(`${this.baseUrl}/${path}`, payload);
+  }
+
   patch<T>(resource: string, id: string, payload: Partial<T>): Observable<T> {
     return this.http.patch<T>(`${this.baseUrl}/${resource}/${id}`, payload);
+  }
+
+  patchAction<TRes, TReq = unknown>(path: string, payload: TReq): Observable<TRes> {
+    return this.http.patch<TRes>(`${this.baseUrl}/${path}`, payload);
   }
 
   putSingleton<T>(resource: string, payload: T): Observable<T> {

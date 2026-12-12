@@ -155,9 +155,9 @@ describe('Aureum Mini ERP Core, Sync & RBAC', () => {
     expect(aggregated.get('p2')?.quantity).toBe(1);
   });
 
-  it('should reject an orphan demo_token without a valid stored user and never elevate to admin', () => {
+  it('should reject an orphan erp_access_token without a valid stored user and never elevate to admin', () => {
     TestBed.resetTestingModule();
-    localStorage.setItem('demo_token', 'forged-token');
+    localStorage.setItem('erp_access_token', 'forged-token');
 
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
@@ -167,7 +167,35 @@ describe('Aureum Mini ERP Core, Sync & RBAC', () => {
 
     expect(auth.currentUser()).toBeNull();
     expect(auth.isLoggedIn()).toBe(false);
-    expect(localStorage.getItem('demo_token')).toBeNull();
+    expect(localStorage.getItem('erp_access_token')).toBeNull();
+  });
+
+  it('should authenticate via POST /auth/login and persist JWT accessToken', () => {
+    const auth = TestBed.inject(AuthService);
+
+    let loginResult: { success: boolean; message?: string } | undefined;
+    auth.login('admin', '123456').subscribe((res) => (loginResult = res));
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/auth/login`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ username: 'admin', password: '123456' });
+
+    req.flush({
+      accessToken: 'jwt-real-token-123',
+      user: {
+        id: '1',
+        username: 'admin',
+        fullName: 'وليد الشرعبي',
+        role: 'مدير النظام',
+        email: 'admin@aureum-erp.com',
+        phone: '770000001',
+        status: 'Active',
+      },
+    });
+
+    expect(loginResult?.success).toBe(true);
+    expect(auth.isLoggedIn()).toBe(true);
+    expect(localStorage.getItem('erp_access_token')).toBe('jwt-real-token-123');
   });
 
   it('should load only role-authorized resources in ErpStoreService.loadAll()', () => {
@@ -215,8 +243,19 @@ describe('Aureum Mini ERP Core, Sync & RBAC', () => {
     expect(store.initialized()).toBe(true);
   });
 
-  it('should validate aggregate stock and reverse stock, customer balance, and vouchers on invoice deletion', () => {
+  it('should validate aggregate stock and execute atomic backend invoice creation & deletion with role-scoped refreshes', () => {
+    const auth = TestBed.inject(AuthService);
     const store = TestBed.inject(ErpStoreService);
+
+    auth.currentUser.set({
+      id: '1',
+      username: 'admin',
+      fullName: 'وليد الشرعبي',
+      role: 'مدير النظام',
+      email: 'admin@aureum-erp.com',
+      phone: '770000001',
+      status: 'Active',
+    });
 
     store.products.set([
       {
@@ -269,7 +308,7 @@ describe('Aureum Mini ERP Core, Sync & RBAC', () => {
     expect(invalidCheck.valid).toBe(false);
     expect(invalidCheck.errors.length).toBe(1);
 
-    // Create invoice with duplicate lines totaling 4 (2 + 2), partial payment (1000 of 6000)
+    // Create invoice with single atomic POST /invoices call
     store
       .createInvoice({
         invoiceNumber: 'INV-2026-010',
@@ -306,46 +345,50 @@ describe('Aureum Mini ERP Core, Sync & RBAC', () => {
       .subscribe();
 
     const postInv = httpMock.expectOne(`${environment.apiUrl}/invoices`);
+    expect(postInv.request.method).toBe('POST');
+    expect(postInv.request.body.paymentMethod).toBe('تحويل بنكي');
     postInv.flush({ ...postInv.request.body, id: 'inv-10' });
 
-    // Exactly ONE PATCH to products/p1 deducting 4 -> stock becomes 1
-    const patchProd = httpMock.expectOne(`${environment.apiUrl}/products/p1`);
-    expect(patchProd.request.body).toEqual({ stock: 1 });
-    patchProd.flush({ ...store.products()[0], stock: 1 });
-
-    // Unpaid 5000 added to customer balance
-    const patchCust = httpMock.expectOne(`${environment.apiUrl}/customers/c1`);
-    expect(patchCust.request.body).toEqual({ balance: 5000 });
-    patchCust.flush({ ...store.customers()[0], balance: 5000 });
-
-    // Receipt voucher created for 1000
-    const postTrx = httpMock.expectOne(`${environment.apiUrl}/transactions`);
-    expect(postTrx.request.body.reference).toBe('INV-2026-010');
-    expect(postTrx.request.body.amount).toBe(1000);
-    postTrx.flush({ ...postTrx.request.body, id: 'trx-10' });
+    // Refreshes authorized side-effect resources from MySQL backend
+    httpMock
+      .expectOne(`${environment.apiUrl}/products`)
+      .flush([{ ...store.products()[0], stock: 1 }]);
+    httpMock
+      .expectOne(`${environment.apiUrl}/customers`)
+      .flush([{ ...store.customers()[0], balance: 5000 }]);
+    httpMock.expectOne(`${environment.apiUrl}/transactions`).flush([
+      {
+        id: 'trx-10',
+        voucherNumber: 'VCH-2026-105',
+        type: 'Income',
+        category: 'تحصيل فواتير مبيعات',
+        amount: 1000,
+        date: '2026-12-11',
+        paymentMethod: 'تحويل بنكي',
+        partyName: 'أحمد محمد',
+        reference: 'INV-2026-010',
+        description: 'تحصيل',
+      },
+    ]);
 
     expect(store.products()[0].stock).toBe(1);
     expect(store.customers()[0].balance).toBe(5000);
     expect(store.transactions().length).toBe(1);
 
-    // Now delete the invoice -> must restore stock to 5, customer balance to 0, and delete voucher trx-10
+    // Delete invoice -> backend reverses atomically, store refreshes synced resources
     store.deleteInvoice('inv-10').subscribe();
 
     const delInv = httpMock.expectOne(`${environment.apiUrl}/invoices/inv-10`);
     expect(delInv.request.method).toBe('DELETE');
     delInv.flush(null);
 
-    const restoreProd = httpMock.expectOne(`${environment.apiUrl}/products/p1`);
-    expect(restoreProd.request.body).toEqual({ stock: 5 });
-    restoreProd.flush({ ...store.products()[0], stock: 5 });
-
-    const restoreCust = httpMock.expectOne(`${environment.apiUrl}/customers/c1`);
-    expect(restoreCust.request.body).toEqual({ balance: 0 });
-    restoreCust.flush({ ...store.customers()[0], balance: 0 });
-
-    const delTrx = httpMock.expectOne(`${environment.apiUrl}/transactions/trx-10`);
-    expect(delTrx.request.method).toBe('DELETE');
-    delTrx.flush(null);
+    httpMock
+      .expectOne(`${environment.apiUrl}/products`)
+      .flush([{ ...store.products()[0], stock: 5 }]);
+    httpMock
+      .expectOne(`${environment.apiUrl}/customers`)
+      .flush([{ ...store.customers()[0], balance: 0 }]);
+    httpMock.expectOne(`${environment.apiUrl}/transactions`).flush([]);
 
     expect(store.products()[0].stock).toBe(5);
     expect(store.customers()[0].balance).toBe(0);

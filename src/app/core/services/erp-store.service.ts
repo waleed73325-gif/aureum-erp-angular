@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { forkJoin, Observable, of, switchMap, tap } from 'rxjs';
 import { ApiService } from './api.service';
 import { PermissionService } from './permission.service';
-import { aggregateItemQuantities, generateVoucherNumber } from '../utils/erp-sequence.util';
+import { aggregateItemQuantities } from '../utils/erp-sequence.util';
 import {
   Category,
   CompanySettings,
@@ -278,59 +278,62 @@ export class ErpStoreService {
     return { valid: errors.length === 0, errors };
   }
 
+  private canViewTransactions(): boolean {
+    return (
+      this.perms.canAccessModule('finance') ||
+      this.perms.can('dashboard.viewFinancials') ||
+      this.perms.can('reports.financial')
+    );
+  }
+
+  private refreshResources(
+    targets: readonly ('products' | 'customers' | 'suppliers' | 'transactions')[],
+  ): Observable<unknown> {
+    const tasks: Observable<unknown>[] = [];
+
+    if (targets.includes('products') && this.perms.canAccessModule('inventory')) {
+      tasks.push(
+        this.api.getList<Product>('products').pipe(tap((list) => this.products.set(list))),
+      );
+    }
+    if (targets.includes('customers') && this.perms.canAccessModule('customers')) {
+      tasks.push(
+        this.api.getList<Customer>('customers').pipe(tap((list) => this.customers.set(list))),
+      );
+    }
+    if (targets.includes('suppliers') && this.perms.canAccessModule('suppliers')) {
+      tasks.push(
+        this.api.getList<Supplier>('suppliers').pipe(tap((list) => this.suppliers.set(list))),
+      );
+    }
+    if (targets.includes('transactions') && this.canViewTransactions()) {
+      tasks.push(
+        this.api
+          .getList<FinancialTransaction>('transactions')
+          .pipe(tap((list) => this.transactions.set(list))),
+      );
+    }
+
+    return tasks.length > 0 ? forkJoin(tasks) : of(null);
+  }
+
   createInvoice(
     invoice: Invoice,
     paymentMethod: PaymentMethod = 'تحويل بنكي',
   ): Observable<Invoice> {
-    return this.api.post<Invoice>('invoices', invoice).pipe(
-      tap((created) => this.invoices.update((list) => [created, ...list])),
-      switchMap((created) => {
-        const sideEffects: Observable<unknown>[] = [];
-
-        // 1. Deduct aggregated stock once per distinct productId
-        const aggregatedItems = aggregateItemQuantities(invoice.items);
-        for (const [productId, info] of aggregatedItems.entries()) {
-          const product = this.products().find((p) => p.id === productId);
-          if (product?.id) {
-            const newStock = Math.max(0, Number(product.stock) - info.quantity);
-            sideEffects.push(this.updateProduct(product.id, { stock: newStock }));
-          }
-        }
-
-        // 2. Update customer receivable balance if unpaid portion exists
-        const unpaid = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount));
-        if (unpaid > 0 && invoice.customerId) {
-          const customer = this.customers().find((c) => c.id === invoice.customerId);
-          if (customer?.id) {
-            sideEffects.push(
-              this.updateCustomer(customer.id, {
-                balance: Number(customer.balance || 0) + unpaid,
-              }),
-            );
-          }
-        }
-
-        // 3. Record automatic income receipt voucher if paidAmount > 0
-        if (Number(invoice.paidAmount) > 0) {
-          const voucher: FinancialTransaction = {
-            voucherNumber: generateVoucherNumber(this.transactions().map((t) => t.voucherNumber)),
-            type: 'Income',
-            category: 'تحصيل فواتير مبيعات',
-            amount: Number(invoice.paidAmount),
-            date: invoice.date,
-            paymentMethod,
-            partyName: invoice.customerName,
-            reference: invoice.invoiceNumber,
-            description: `تحصيل دفعة على فاتورة مبيعات رقم ${invoice.invoiceNumber}`,
-          };
-          sideEffects.push(this.addTransaction(voucher));
-        }
-
-        return sideEffects.length > 0
-          ? forkJoin(sideEffects).pipe(switchMap(() => of(created)))
-          : of(created);
-      }),
-    );
+    return this.api
+      .postAction<Invoice>('invoices', {
+        ...invoice,
+        paymentMethod,
+      })
+      .pipe(
+        tap((created) => this.invoices.update((list) => [created, ...list])),
+        switchMap((created) =>
+          this.refreshResources(['products', 'customers', 'transactions']).pipe(
+            switchMap(() => of(created)),
+          ),
+        ),
+      );
   }
 
   recordInvoicePayment(
@@ -338,107 +341,29 @@ export class ErpStoreService {
     amountToPay: number,
     paymentMethod: PaymentMethod,
   ): Observable<Invoice> {
-    const remaining = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount));
-    const effectivePay = Math.min(remaining, Math.max(0, Number(amountToPay)));
-    const newPaid = Math.min(invoice.totalAmount, Number(invoice.paidAmount) + effectivePay);
-    const newStatus = newPaid >= invoice.totalAmount ? 'Paid' : 'Partial';
-
     return this.api
-      .patch<Invoice>('invoices', invoice.id!, {
-        paidAmount: newPaid,
-        status: newStatus,
+      .postAction<Invoice>(`invoices/${invoice.id}/payments`, {
+        amount: Number(amountToPay),
+        paymentMethod,
       })
       .pipe(
         tap((updated) =>
           this.invoices.update((list) => list.map((i) => (i.id === invoice.id ? updated : i))),
         ),
-        switchMap((updated) => {
-          const tasks: Observable<unknown>[] = [];
-
-          const customer = this.customers().find((c) => c.id === invoice.customerId);
-          if (customer?.id && effectivePay > 0) {
-            tasks.push(
-              this.updateCustomer(customer.id, {
-                balance: Math.max(0, Number(customer.balance || 0) - effectivePay),
-              }),
-            );
-          }
-
-          if (effectivePay > 0) {
-            tasks.push(
-              this.addTransaction({
-                voucherNumber: generateVoucherNumber(
-                  this.transactions().map((t) => t.voucherNumber),
-                ),
-                type: 'Income',
-                category: 'تحصيل فواتير مبيعات',
-                amount: effectivePay,
-                date: new Date().toISOString().slice(0, 10),
-                paymentMethod,
-                partyName: invoice.customerName,
-                reference: invoice.invoiceNumber,
-                description: `سداد دفعة مستحقة للفاتورة ${invoice.invoiceNumber}`,
-              }),
-            );
-          }
-
-          return tasks.length > 0
-            ? forkJoin(tasks).pipe(switchMap(() => of(updated)))
-            : of(updated);
-        }),
+        switchMap((updated) =>
+          this.refreshResources(['customers', 'transactions']).pipe(switchMap(() => of(updated))),
+        ),
       );
   }
 
   deleteInvoice(id: string): Observable<void> {
-    const invoice = this.invoices().find((i) => i.id === id);
-
     return this.api.delete('invoices', id).pipe(
       tap(() => this.invoices.update((list) => list.filter((i) => i.id !== id))),
-      switchMap(() => {
-        if (!invoice || invoice.status === 'Cancelled') {
-          return of(void 0);
-        }
-
-        const reversals: Observable<unknown>[] = [];
-
-        // 1. Restore aggregated stock per distinct productId
-        const aggregatedItems = aggregateItemQuantities(invoice.items);
-        for (const [productId, info] of aggregatedItems.entries()) {
-          const product = this.products().find((p) => p.id === productId);
-          if (product?.id) {
-            reversals.push(
-              this.updateProduct(product.id, {
-                stock: Number(product.stock) + info.quantity,
-              }),
-            );
-          }
-        }
-
-        // 2. Subtract unpaid receivable balance from customer
-        const unpaid = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount));
-        if (unpaid > 0 && invoice.customerId) {
-          const customer = this.customers().find((c) => c.id === invoice.customerId);
-          if (customer?.id) {
-            reversals.push(
-              this.updateCustomer(customer.id, {
-                balance: Math.max(0, Number(customer.balance || 0) - unpaid),
-              }),
-            );
-          }
-        }
-
-        // 3. Remove linked income receipt vouchers
-        const linkedTransactions = this.transactions().filter(
-          (t) => t.id && t.type === 'Income' && t.reference === invoice.invoiceNumber,
-        );
-        for (const trx of linkedTransactions) {
-          reversals.push(this.deleteTransaction(trx.id!));
-        }
-
-        return reversals.length > 0
-          ? forkJoin(reversals).pipe(switchMap(() => of(void 0)))
-          : of(void 0);
-      }),
+      switchMap(() =>
+        this.refreshResources(['products', 'customers', 'transactions']).pipe(
+          switchMap(() => of(void 0)),
+        ),
+      ),
     );
   }
 
@@ -447,140 +372,40 @@ export class ErpStoreService {
     purchase: Purchase,
     paymentMethod: PaymentMethod = 'تحويل بنكي',
   ): Observable<Purchase> {
-    return this.api.post<Purchase>('purchases', purchase).pipe(
-      tap((created) => this.purchases.update((list) => [created, ...list])),
-      switchMap((created) => {
-        const sideEffects: Observable<unknown>[] = [];
-
-        // 1. Increase aggregated stock if status is Received
-        if (purchase.status === 'Received') {
-          const aggregatedItems = aggregateItemQuantities(purchase.items);
-          for (const [productId, info] of aggregatedItems.entries()) {
-            const product = this.products().find((p) => p.id === productId);
-            if (product?.id) {
-              const newStock = Number(product.stock) + info.quantity;
-              sideEffects.push(
-                this.updateProduct(product.id, {
-                  stock: newStock,
-                  costPrice: info.unitCost ?? product.costPrice,
-                }),
-              );
-            }
-          }
-        }
-
-        // 2. Update supplier balance for remaining payable amount
-        const unpaid = Math.max(0, Number(purchase.totalAmount) - Number(purchase.paidAmount));
-        if (unpaid > 0 && purchase.supplierId) {
-          const supplier = this.suppliers().find((s) => s.id === purchase.supplierId);
-          if (supplier?.id) {
-            sideEffects.push(
-              this.updateSupplier(supplier.id, {
-                balance: Number(supplier.balance || 0) + unpaid,
-              }),
-            );
-          }
-        }
-
-        // 3. Record automatic expense voucher if paidAmount > 0
-        if (Number(purchase.paidAmount) > 0) {
-          sideEffects.push(
-            this.addTransaction({
-              voucherNumber: generateVoucherNumber(this.transactions().map((t) => t.voucherNumber)),
-              type: 'Expense',
-              category: 'مشتريات وتوريدات مخزنية',
-              amount: Number(purchase.paidAmount),
-              date: purchase.date,
-              paymentMethod,
-              partyName: purchase.supplierName,
-              reference: purchase.purchaseNumber,
-              description: `سداد أمر شراء رقم ${purchase.purchaseNumber}`,
-            }),
-          );
-        }
-
-        return sideEffects.length > 0
-          ? forkJoin(sideEffects).pipe(switchMap(() => of(created)))
-          : of(created);
-      }),
-    );
+    return this.api
+      .postAction<Purchase>('purchases', {
+        ...purchase,
+        paymentMethod,
+      })
+      .pipe(
+        tap((created) => this.purchases.update((list) => [created, ...list])),
+        switchMap((created) =>
+          this.refreshResources(['products', 'suppliers', 'transactions']).pipe(
+            switchMap(() => of(created)),
+          ),
+        ),
+      );
   }
 
   markPurchaseReceived(purchase: Purchase): Observable<Purchase> {
-    return this.api.patch<Purchase>('purchases', purchase.id!, { status: 'Received' }).pipe(
+    return this.api.patchAction<Purchase>(`purchases/${purchase.id}/receive`, {}).pipe(
       tap((updated) =>
         this.purchases.update((list) => list.map((p) => (p.id === purchase.id ? updated : p))),
       ),
-      switchMap((updated) => {
-        const tasks: Observable<unknown>[] = [];
-        const aggregatedItems = aggregateItemQuantities(purchase.items);
-        for (const [productId, info] of aggregatedItems.entries()) {
-          const product = this.products().find((p) => p.id === productId);
-          if (product?.id) {
-            tasks.push(
-              this.updateProduct(product.id, {
-                stock: Number(product.stock) + info.quantity,
-              }),
-            );
-          }
-        }
-        return tasks.length > 0 ? forkJoin(tasks).pipe(switchMap(() => of(updated))) : of(updated);
-      }),
+      switchMap((updated) =>
+        this.refreshResources(['products']).pipe(switchMap(() => of(updated))),
+      ),
     );
   }
 
   deletePurchase(id: string): Observable<void> {
-    const purchase = this.purchases().find((p) => p.id === id);
-
     return this.api.delete('purchases', id).pipe(
       tap(() => this.purchases.update((list) => list.filter((p) => p.id !== id))),
-      switchMap(() => {
-        if (!purchase || purchase.status === 'Cancelled') {
-          return of(void 0);
-        }
-
-        const reversals: Observable<unknown>[] = [];
-
-        // 1. Deduct aggregated stock if purchase was Received
-        if (purchase.status === 'Received') {
-          const aggregatedItems = aggregateItemQuantities(purchase.items);
-          for (const [productId, info] of aggregatedItems.entries()) {
-            const product = this.products().find((p) => p.id === productId);
-            if (product?.id) {
-              reversals.push(
-                this.updateProduct(product.id, {
-                  stock: Math.max(0, Number(product.stock) - info.quantity),
-                }),
-              );
-            }
-          }
-        }
-
-        // 2. Subtract unpaid payable balance from supplier
-        const unpaid = Math.max(0, Number(purchase.totalAmount) - Number(purchase.paidAmount));
-        if (unpaid > 0 && purchase.supplierId) {
-          const supplier = this.suppliers().find((s) => s.id === purchase.supplierId);
-          if (supplier?.id) {
-            reversals.push(
-              this.updateSupplier(supplier.id, {
-                balance: Math.max(0, Number(supplier.balance || 0) - unpaid),
-              }),
-            );
-          }
-        }
-
-        // 3. Remove linked expense vouchers
-        const linkedTransactions = this.transactions().filter(
-          (t) => t.id && t.type === 'Expense' && t.reference === purchase.purchaseNumber,
-        );
-        for (const trx of linkedTransactions) {
-          reversals.push(this.deleteTransaction(trx.id!));
-        }
-
-        return reversals.length > 0
-          ? forkJoin(reversals).pipe(switchMap(() => of(void 0)))
-          : of(void 0);
-      }),
+      switchMap(() =>
+        this.refreshResources(['products', 'suppliers', 'transactions']).pipe(
+          switchMap(() => of(void 0)),
+        ),
+      ),
     );
   }
 
