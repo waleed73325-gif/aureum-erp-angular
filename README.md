@@ -2,10 +2,13 @@
 
 ![Angular](https://img.shields.io/badge/Angular-21.2-dd0031?logo=angular&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
+![Backend](https://img.shields.io/badge/Backend-NestJS%20%2B%20Prisma%20%2B%20MySQL-e0234e)
 ![Architecture](https://img.shields.io/badge/Architecture-Standalone%20%2B%20Signals%20%2B%20OnPush-b8860b)
-![RBAC](https://img.shields.io/badge/Security-RBAC%204%20Roles-121720)
+![RBAC](https://img.shields.io/badge/Security-JWT%20%2B%20RBAC%204%20Roles-121720)
 
-نظام **ERP مؤسسي متكامل** باللغة العربية (`RTL`) مبني بأحدث معمارية **Angular 21**، يجمع بين **10 وحدات إدارية ومحاسبية ومخزنية مترابطة تلقائياً**، ونظام **فصل مهام وصلاحيات دقيق (`RBAC`)**، ونظام **نوافذ حوارية منبثقة في منتصف الشاشة (`ShowDialog / Modal Engine`)** بدون مكتبات خارجية ثقيلة، بهوية بصرية فاخرة تجمع **الذهبي الداكن والأوبسيديان**.
+نظام **ERP مؤسسي متكامل** باللغة العربية (`RTL`) مبني بأحدث معمارية **Angular 21**، ومربوط بباك اند حقيقي (**NestJS + Prisma + MySQL**)، يجمع بين **10 وحدات إدارية ومحاسبية ومخزنية مترابطة تلقائياً**، ونظام **مصادقة JWT وفصل مهام وصلاحيات دقيق (`RBAC`)**، ونظام **نوافذ حوارية منبثقة في منتصف الشاشة (`ShowDialog / Modal Engine`)** بدون مكتبات خارجية ثقيلة، بهوية بصرية فاخرة تجمع **الذهبي الداكن والأوبسيديان**.
+
+- **مستودع الواجهة الخلفية (NestJS + Prisma + MySQL):** https://github.com/waleed73325-gif/aureum-erp-nestjs-api
 
 ---
 
@@ -68,19 +71,17 @@ src/
 
 ## متطلبات وطريقة التشغيل المحلي
 
-1. **تثبيت الحزم:**
+1. **تشغيل الواجهة الخلفية (`NestJS + Prisma + MySQL`) على المنفذ `3000`:**
+
+   اتبع تعليمات مستودع الباك اند [aureum-erp-nestjs-api](https://github.com/waleed73325-gif/aureum-erp-nestjs-api) لتشغيل قاعدة بيانات MySQL والخادم على `http://localhost:3000/api`.
+
+2. **تثبيت حزم الواجهة الأمامية:**
 
    ```bash
    npm install
    ```
 
-2. **تشغيل خادم البيانات المحلي (`JSON Server`) على المنفذ `3000`:**
-
-   ```bash
-   npm run api
-   ```
-
-3. **تشغيل تطبيق Angular على المنفذ `4200` (في نافذة أوامر ثانية):**
+3. **تشغيل تطبيق Angular على المنفذ `4200`:**
 
    ```bash
    npm start
